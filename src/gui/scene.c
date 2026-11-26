@@ -2,70 +2,312 @@
 #include "scene.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-/* 임시 장면: 맵을 평면 사각형으로 그리고 화면 이름을 쓴다. */
+#define BG 0x07111d
+#define INK 0xeaf5f6
+#define MUTED 0x92aaba
+#define MINT 0x76f5d6
+#define LINE 0x263d50
 
-#define CELL 20
+typedef struct { double x, y; } Point;
+typedef struct { double scale, x, y; } View;
+typedef struct { int x, y, depth; } Cell;
 
-static void rect(double x, double y, double w, double h, unsigned color)
+static const unsigned echo_color[ROUNDS-1] = {0x59d8d0, 0xd894ed, 0x699af5, 0xf17b83};
+
+static void quad(Point a, Point b, Point c, Point d, unsigned color)
 {
-    double xy[] = {x, y, x + w, y, x + w, y + h, x, y + h};
+    double xy[] = {a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y};
     gfx_polygon(xy, 4, color);
 }
 
-static const char *screen_name(void)
+static void rect(double x, double y, double w, double h, unsigned color)
 {
-    static const char *const names[] = {
-        [HOME] = "HOME",       [LOAD] = "LOAD",         [CHOICE] = "CHOICE",
-        [READY] = "READY",     [PLAY] = "PLAY",         [REWIND] = "REWIND",
-        [FAIL] = "FAIL",       [CLEAR] = "CLEAR",       [ENDING] = "ENDING",
-        [QUIT] = "QUIT",       [NEWCHECK] = "NEWCHECK", [BAD] = "BAD",
-        [REPLAY] = "REPLAY",   [NOTICE] = "NOTICE",
-    };
-    return names[app.screen];
+    quad((Point){x,y}, (Point){x+w,y}, (Point){x+w,y+h}, (Point){x,y+h}, color);
 }
 
-static unsigned tile_color(const Game *g, char c)
+static unsigned shade(unsigned color, unsigned percent)
 {
-    if (c == '#')
-        return 0x587487;
-    if (c == '!')
-        return 0x76f5d6;
-    if (c >= 'a' && c < 'a' + PLATES)
-        return g->charge[c - 'a'] ? 0x76f5d6 : 0xf5c26c;
-    if (c >= 'A' && c < 'A' + PLATES)
-        return g->open[c - 'A'] ? 0x2f6f64 : 0xab555e;
-    return 0x22394a;
+    unsigned r = ((color >> 16) & 255) * percent / 100;
+    unsigned g = ((color >> 8) & 255) * percent / 100;
+    unsigned b = (color & 255) * percent / 100;
+    return (r << 16) | (g << 8) | b;
 }
 
-static void draw_map(const Game *g)
+static Point project(const View *v, double x, double y, double z)
+{
+    return (Point){v->x + (x - 0.62*y)*v->scale,
+                   v->y + (0.24*x + 0.54*y - z)*v->scale};
+}
+
+static void surface(const View *v, double x, double y, double w, double h,
+                    double z, unsigned color)
+{
+    quad(project(v,x,y,z), project(v,x+w,y,z), project(v,x+w,y+h,z),
+         project(v,x,y+h,z), color);
+}
+
+static void block(const View *v, double x, double y, double w, double h,
+                  double bottom, double top, unsigned color)
+{
+    quad(project(v,x,y+h,top), project(v,x+w,y+h,top), project(v,x+w,y+h,bottom),
+         project(v,x,y+h,bottom), shade(color,60));
+    quad(project(v,x+w,y,top), project(v,x+w,y+h,top), project(v,x+w,y+h,bottom),
+         project(v,x+w,y,bottom), shade(color,43));
+    surface(v,x,y,w,h,top,color);
+}
+
+static void actor(const View *v, int x, int y, unsigned color)
+{
+    Point p = project(v,x+0.5,y+0.5,0);
+    gfx_oval(p.x-v->scale*0.32,p.y-v->scale*0.10,v->scale*0.64,v->scale*0.20,0x101f2b);
+    block(v,x+0.28,y+0.28,0.44,0.44,0,0.28,shade(color,75));
+    block(v,x+0.19,y+0.19,0.62,0.62,0.28,0.85,color);
+    quad(project(v,x+0.27,y+0.82,0.67),project(v,x+0.70,y+0.82,0.67),
+         project(v,x+0.70,y+0.82,0.48),project(v,x+0.27,y+0.82,0.48),0x182c3d);
+}
+
+static void tile(const Game *g, const View *v, int x, int y)
 {
     const Map *m = g->m;
-    double x0 = (SCENE_W - m->w * CELL) / 2.0, y0 = 160;
+    char c = m->tile[y][x];
+    static const unsigned floor_color[] = {0x263c48,0x2a404b,0x233845};
+    surface(v,x+0.015,y+0.015,0.97,0.97,0,floor_color[(x*7+y*11)%3]);
+    if (c == '#') {
+        double height = (!x || !y || x == m->w-1 || y == m->h-1) ? 0.22 : 0.58;
+        block(v,x+0.02,y+0.02,0.96,0.96,0,height,0x587487);
+        surface(v,x+0.10,y+0.10,0.75,0.045,height+0.01,0x87a5ad);
+    } else if (c >= 'a' && c < 'a'+m->np) {
+        int i = c-'a';
+        unsigned color = g->charge[i] >= m->required[i] ? MINT : 0xc59159;
+        block(v,x+0.08,y+0.08,0.84,0.84,0,0.10,shade(color,65));
+        surface(v,x+0.16,y+0.16,0.68,0.68,0.11,color);
+    } else if (c >= 'A' && c < 'A'+PLATES) {
+        int open = g->open[c-'A'];
+        surface(v,x+0.05,y+0.05,0.9,0.9,0.02,open ? 0x358779 : 0x914d50);
+        if (open) {
+            block(v,x+0.40,y+0.06,0.20,0.16,0,0.25,MINT);
+            block(v,x+0.40,y+0.78,0.20,0.16,0,0.25,MINT);
+        } else {
+            block(v,x+0.40,y+0.05,0.20,0.90,0,0.94,0xe49a88);
+        }
+    } else if (c == '!') {
+        surface(v,x+0.1,y+0.1,0.8,0.8,0.03,0x609c87);
+        Point p = project(v,x+0.5,y+0.5,0);
+        double s = v->scale;
+        rect(p.x,p.y-s,0.05*s,s,INK);
+        quad((Point){p.x+0.05*s,p.y-s},(Point){p.x+0.55*s,p.y-0.94*s},
+             (Point){p.x+0.40*s,p.y-0.72*s},(Point){p.x+0.05*s,p.y-0.76*s},MINT);
+    }
+    /* 지금의 플레이어, 그다음 최근 Echo 순으로 한 명만 보인다. */
+    int top = -1;
+    for (int i = 0; i <= g->round && i < ROUNDS; i++)
+        if (g->actor[i].x == x && g->actor[i].y == y) top = i;
+    if (top >= 0) actor(v,x,y,top == g->round ? 0xf1f5f6 : echo_color[top]);
+}
 
-    for (int y = 0; y < m->h; y++)
-        for (int x = 0; x < m->w; x++)
-            rect(x0 + x * CELL, y0 + y * CELL, CELL - 1, CELL - 1, tile_color(g, m->tile[y][x]));
+static int depth_order(const void *a, const void *b)
+{
+    const Cell *left = a, *right = b;
+    if (left->depth != right->depth) return left->depth - right->depth;
+    return left->x - right->x;
+}
 
-    /* 회차 순으로 그려 지금의 플레이어가 가장 위에 오게 한다. */
-    for (int i = 0; i <= g->round; i++)
-        gfx_oval(x0 + g->actor[i].x * CELL + 3, y0 + g->actor[i].y * CELL + 3, CELL - 7,
-                 CELL - 7, i == g->round ? 0xffffff : 0xc08cff);
+static void board(const Game *g)
+{
+    const Map *m = g->m;
+    double width = m->w + 0.62*m->h;
+    double height = 0.24*m->w + 0.54*m->h + 1.5;
+    double scale = 1160/width;
+    if (scale > 370/height) scale = 370/height;
+    if (scale > 36) scale = 36;
+    View v = {scale, 640-(m->w-0.62*m->h)*scale/2,
+              132+1.15*scale+(370-height*scale)/2};
+    block(&v,0,0,m->w,m->h,-0.25,-0.02,0x284655);
+    Cell cells[60*18];
+    int n = 0;
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++) {
+            cells[n++] = (Cell){x,y,24*x+54*y};
+        }
+    }
+    qsort(cells,(size_t)n,sizeof cells[0],depth_order);
+    for (int i = 0; i < n; i++) tile(g,&v,cells[i].x,cells[i].y);
+}
+
+static const char *hint(void)
+{
+    switch (app.screen) {
+    case PLAY: return "LIVE";
+    case REPLAY: return "REPLAY / ESC BACK";
+    case READY: return "ENTER START / ESC QUIT";
+    case REWIND: return "SELECT LOOP / ESC CANCEL";
+    case FAIL: return "TIME OVER / SELECT LOOP / ESC QUIT";
+    default: return "USE A NUMBER TO CHOOSE";
+    }
+}
+
+static void hud(const Game *g)
+{
+    char text[160];
+    gfx_text(40,48,28,INK,"ECHO LOOP",1);
+    gfx_text(42,76,12,MUTED,"TIME-LOOP PUZZLE",0);
+    if (g) {
+        const Map *m = g->m;
+        snprintf(text,sizeof text,"STAGE %02d / %.47s",m->id,m->name);
+        gfx_text(275,43,15,INK,text,0);
+        snprintf(text,sizeof text,"LOOP %d/%d",g->round+1,m->max);
+        gfx_text(900,43,17,MUTED,text,0);
+        int left = m->limit-g->tick;
+        if (left < 0) left = 0;
+        if (left > m->limit) left = m->limit;
+        snprintf(text,sizeof text,"TIME %04.1fs",left/10.0);
+        gfx_text(1080,43,17,MINT,text,0);
+        int rewinds = app.screen == REPLAY && app.pick >= 1 && app.pick <= LEVELS
+                      ? app.save.rewinds[app.pick-1] : app.save.current;
+        snprintf(text,sizeof text,"REWIND %d",rewinds);
+        gfx_text(900,76,15,MUTED,text,0);
+        rect(40,98,1200,2,LINE);
+        if (m->limit > 0) rect(40,98,1200.0*left/m->limit,2,MINT);
+        gfx_text(40,551,13,MUTED,"PLATES",1);
+        gfx_text(490,551,13,MUTED,"GATES",1);
+        int used[PLATES] = {0};
+        for (int p = 0; p < m->np; p++) {
+            int on = g->charge[p] >= m->required[p];
+            snprintf(text,sizeof text,"%c %-3s > %c",'a'+p,on ? "ON" : "OFF",'A'+m->gate[p]);
+            gfx_text(40+(p%2)*200,580+(p/2)*28,16,on ? MINT : 0xc59159,text,0);
+            used[m->gate[p]] = 1;
+        }
+        for (int y = 0; y < m->h; y++) {
+            for (int x = 0; x < m->w; x++) {
+                char c = m->tile[y][x];
+                if (c >= 'A' && c < 'A'+PLATES) used[c-'A'] = 1;
+            }
+        }
+        int row = 0;
+        for (int d = 0; d < PLATES; d++) {
+            if (!used[d]) continue;
+            snprintf(text,sizeof text,"%c %s",'A'+d,g->open[d] ? "OPEN" : "CLOSED");
+            gfx_text(490+(row%2)*180,580+(row/2)*28,16,g->open[d] ? MINT : 0xe49a88,text,0);
+            row++;
+        }
+    }
+    rect(40,524,1200,1,LINE);
+    gfx_text(900,551,13,MUTED,"LEGEND",1);
+    gfx_text(920,579,15,INK,"PLAYER",0);
+    gfx_text(920,607,15,MINT,"EXIT FLAG",0);
+    rect(900,568,10,10,INK);
+    rect(900,596,10,10,MINT);
+    for (int i = 0; i < ROUNDS-1; i++) {
+        snprintf(text,sizeof text,"ECHO %d",i+1);
+        gfx_text(1080,573+i*22,13,echo_color[i],text,0);
+    }
+    gfx_text(40,687,17,INK,"MOVE WASD/QEZC   START ENTER   REWIND T   QUIT ESC",0);
+    gfx_text(40,714,14,MUTED,hint(),0);
+}
+
+static void menu_line(int row, const char *text)
+{
+    gfx_text(320,232+row*32,16,INK,text,0);
+}
+
+static void menu(void)
+{
+    if (app.screen == PLAY || app.screen == REPLAY) return;
+    rect(280,142,720,366,0x0d1d2a);
+    rect(280,142,720,3,MINT);
+    gfx_text(320,190,24,MINT,"ECHO LOOP",1);
+    char text[160];
+    switch (app.screen) {
+    case HOME:
+        menu_line(0,"A time-loop puzzle");
+        menu_line(1,"[1] NEW GAME");
+        if (app.exists) {
+            menu_line(2,"[2] CONTINUE");
+            menu_line(3,"[3] LOAD");
+            if (app.save.finished) menu_line(4,"[4] REPLAY");
+        }
+        menu_line(6,"Hold a plate. Let your Echo hold it in the next loop.");
+        menu_line(7,"Use a number to choose. ESC QUIT");
+        break;
+    case LOAD:
+        menu_line(0,app.back == REPLAY ? "REPLAY ARCHIVE" : "STAGE SELECT");
+        for (int i = 0; i < LEVELS; i++) {
+            const char *status = i < app.save.finished ? "CLEAR" :
+                i == app.save.finished && app.back != REPLAY ? "READY" : "LOCKED";
+            snprintf(text,sizeof text,"[%d] %-16.16s LEVEL %d %-6s REWINDS %d",
+                     i+1,app.maps[i].name,i+1,status,app.save.rewinds[i]);
+            menu_line(i+1,text);
+        }
+        menu_line(7,"ESC BACK");
+        break;
+    case CHOICE:
+        menu_line(1,"[1] PLAY FROM LOOP 1");
+        menu_line(3,"[2] REPLAY");
+        menu_line(6,"ESC BACK");
+        break;
+    case READY:
+        menu_line(1,"ENTER START / ESC QUIT");
+        break;
+    case REWIND:
+    case FAIL:
+        menu_line(0,app.screen == FAIL ? "TIME OVER" : "REWIND");
+        snprintf(text,sizeof text,"SELECT LOOP 1-%d",app.g.round+1);
+        menu_line(2,text);
+        menu_line(5,app.screen == FAIL ? "ESC QUIT" : "ESC CANCEL");
+        break;
+    case CLEAR:
+        menu_line(1,"STAGE CLEAR");
+        menu_line(4,"ENTER NEXT STAGE");
+        break;
+    case ENDING: {
+        long long total = 0;
+        menu_line(0,"ALL STAGES CLEAR");
+        for (int i = 0; i < LEVELS; i++) {
+            snprintf(text,sizeof text,"%02d %-16.16s REWINDS %d",i+1,app.maps[i].name,app.save.rewinds[i]);
+            menu_line(i+1,text);
+            total += app.save.rewinds[i];
+        }
+        snprintf(text,sizeof text,"TOTAL REWINDS %lld / ENTER EXIT",total);
+        menu_line(7,text);
+        break;
+    }
+    case NOTICE:
+        /* 저장 안내는 긴 경우에도 패널 폭을 넘지 않게 두 줄로 나눈다. */
+        snprintf(text,sizeof text,"%.56s",app.notice);
+        menu_line(1,text);
+        if (strlen(app.notice) > 56) menu_line(2,app.notice+56);
+        menu_line(5,"ENTER CONTINUE");
+        break;
+    case QUIT:
+        menu_line(2,"QUIT? (Y/N)");
+        break;
+    case NEWCHECK:
+        menu_line(2,"REPLACE SAVED GAME? (Y/N)");
+        break;
+    case BAD:
+        menu_line(2,"SAVE FILE CORRUPTED - START NEW GAME? (Y/N)");
+        break;
+    default: break;
+    }
 }
 
 void scene_paint(void)
 {
-    char buf[140];
-
-    rect(0, 0, SCENE_W, SCENE_H, 0x07111d);
-    if (app.g.m) {
-        const Map *m = app.g.m;
-        draw_map(&app.g);
-        snprintf(buf, sizeof buf, "STAGE %02d  %s   LOOP %d/%d   TIME %04.1fs", m->id, m->name,
-                 app.g.round + 1, m->max, (m->limit - app.g.tick) / 10.0);
-        gfx_text(40, 100, 20, 0xeaf5f6, buf, 0);
+    rect(0,0,SCENE_W,SCENE_H,BG);
+    Game preview = {0};
+    const Game *g = &app.g;
+    if (!g->m) {
+        preview.m = &app.maps[0];
+        preview.actor[0] = preview.m->start;
+        g = &preview;
     }
-    gfx_text(40, 60, 32, 0x76f5d6, screen_name(), 1);
-    if (app.screen == NOTICE)
-        gfx_text(40, 640, 20, 0xeaf5f6, app.notice, 0);
+    if (!g->m || g->m->w < 1 || g->m->w > 60 || g->m->h < 1 || g->m->h > 18) g = NULL;
+    if (g) board(g);
+    hud(g);
+    menu();
+    if (!app.storage_ok)
+        gfx_text(40,746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
 }
