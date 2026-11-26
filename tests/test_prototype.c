@@ -51,8 +51,15 @@ static void walk(Game *g, Pos target)
     int n = 0;
     for (int k = dest; k != first; k = parent[k])
         rev[n++] = action[k];
-    while (n)
-        step(g, rev[--n]);
+    while (n) {
+        Action echo[ROUNDS - 1];
+        for (int i = 0; i < g->round; i++)
+            echo[i] = g->track[i].keys[g->tick];
+        Action player = rev[--n];
+        g->track[g->round].keys[g->tick] = player;
+        step(g, player, echo);
+    }
+    g->track[g->round].n = g->tick;
     assert(g->actor[g->round].x == target.x && g->actor[g->round].y == target.y);
 }
 
@@ -72,8 +79,14 @@ int main(void)
         for (int r = 0; r < m->np; r++) {
             reset_loop(&g, r);
             walk(&g, m->plate[r]);
-            while (g.tick < m->limit)
-                step(&g, '.');
+            while (g.tick < m->limit) {
+                Action echo[ROUNDS - 1];
+                for (int i = 0; i < r; i++)
+                    echo[i] = g.track[i].keys[g.tick];
+                g.track[r].keys[g.tick] = '.';
+                step(&g, '.', echo);
+            }
+            g.track[r].n = g.tick;
             assert(put_track(&g, r));
         }
 
@@ -81,8 +94,13 @@ int main(void)
         for (int r = 0; r < m->np; r++)
             assert(get_track(&resumed, r) == 1);
         reset_loop(&resumed, m->np);
-        while (!resumed.open[0] && resumed.tick < m->limit)
-            step(&resumed, '.');
+        while (!resumed.open[0] && resumed.tick < m->limit) {
+            Action echo[ROUNDS - 1];
+            for (int i = 0; i < resumed.round; i++)
+                echo[i] = resumed.track[i].keys[resumed.tick];
+            resumed.track[resumed.round].keys[resumed.tick] = '.';
+            step(&resumed, '.', echo);
+        }
         assert(resumed.open[0]);
         walk(&resumed, m->goal);
         assert(resumed.won && put_replay(&resumed));
@@ -90,8 +108,12 @@ int main(void)
         Game copy = {.m = m};
         Track last;
         assert(get_replay(&copy, &last) == 1);
-        for (int i = 0; i < last.n; i++)
-            step(&copy, last.keys[i]);
+        for (int t = 0; t < last.n; t++) {
+            Action echo[ROUNDS - 1];
+            for (int i = 0; i < copy.round; i++)
+                echo[i] = copy.track[i].keys[t];
+            step(&copy, last.keys[t], echo);
+        }
         assert(copy.won && copy.tick == last.n);
         printf("Stage %d: clear and replay at tick %d\n", id, copy.tick - 1);
     }
@@ -99,28 +121,25 @@ int main(void)
     /* 문 점유: Echo가 발판에서 떠나도 문 칸에 누가 있으면 열린 상태 유지 */
     Game g = {.m = &maps[0]};
     reset_loop(&g, 1);
-    g.track[0].keys[0] = 'd';
-    g.track[0].keys[1] = 'd';
     g.actor[0] = (Pos){21, 6};
     g.actor[1] = (Pos){5, 3};
-    step(&g, 'd');
+    step(&g, 'd', "d");
     assert(g.open[0] && g.actor[0].x == 21);
-    step(&g, 'a');
+    step(&g, 'a', "d");
     assert(g.actor[0].x == 22 && g.open[0]);
-    g.track[0].keys[2] = 'd';
-    step(&g, '.');
+    step(&g, '.', "d");
     assert(!g.open[0]);
 
     /* 대각선 모서리 충돌 */
     reset_loop(&g, 0);
     g.actor[0] = (Pos){21, 5};
-    step(&g, 'c');
+    step(&g, 'c', NULL);
     assert(g.actor[0].x == 21);
 
     /* 마지막 틱에 출구 도착은 클리어 */
     g.actor[0] = (Pos){26, 6};
     g.tick = 149;
-    step(&g, 'd');
+    step(&g, 'd', NULL);
     assert(g.won && g.tick == 150);
 
     /* 저장 복원과 되돌리기 */

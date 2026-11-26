@@ -25,7 +25,7 @@ static void no_solo(const Map *m)
             Game g = {.m = m};
             reset_loop(&g, 0); g.actor[0] = p; g.tick = tick;
             for (int d = 0; d < PLATES; d++) g.open[d] = (mask >> d) & 1;
-            step(&g, keys[k]);
+            step(&g, keys[k], NULL);
             assert(!g.won);
             int next = 0;
             for (int d = 0; d < PLATES; d++) next |= g.open[d] << d;
@@ -61,9 +61,14 @@ int main(void)
             int n = (int)strcspn(line, "\n");
             assert(line[n] == '\n' && n > 0 && n <= m.limit && r < m.max);
             reset_loop(&g, r);
+            memcpy(g.track[r].keys, line, (size_t)n);
+            g.track[r].n = n;
             for (int t = 0; t < n; t++) {
                 assert(is_action(line[t]) && !g.won);
-                step(&g, line[t]);
+                Action echo[ROUNDS - 1];
+                for (int i = 0; i < r; i++)
+                    echo[i] = g.track[i].keys[t];
+                step(&g, line[t], echo);
                 if (id == 3 && t == 13) {
                     if (r == 0) assert(g.actor[0].x == 9 && g.actor[0].y == 2);
                     if (r == 1) assert(g.actor[0].x == 14 && g.actor[0].y == 2);
@@ -78,9 +83,12 @@ int main(void)
             for (int missing = 0; missing < 4; missing++) {
                 Game probe = g;
                 reset_loop(&probe, 4);
-                memset(probe.track[missing].keys, '.', TICKS);
-                for (int t = 0; t < g.tick; t++)
-                    step(&probe, g.track[4].keys[t]);
+                for (int t = 0; t < g.tick; t++) {
+                    Action echo[ROUNDS - 1];
+                    for (int i = 0; i < 4; i++)
+                        echo[i] = i == missing ? '.' : g.track[i].keys[t];
+                    step(&probe, g.track[4].keys[t], echo);
+                }
                 assert(!probe.won);
             }
         }

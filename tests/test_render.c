@@ -85,9 +85,7 @@ int main(void)
     g.actor[0] = m.plate[0];                          /* 1회차 Echo는 발판 a 위 */
     g.actor[1] = (Pos){m.start.x + 1, m.start.y};     /* 2회차 Echo */
     g.actor[2] = (Pos){m.start.x, m.start.y + 1};     /* 지금의 플레이어 */
-    for (int i = 0; i < 2; i++)
-        g.track[i].keys[0] = '.';
-    step(&g, '.');
+    step(&g, '.', "..");
 
     erase();
     draw_field(&g, "LIVE", 1);
@@ -109,9 +107,7 @@ int main(void)
 
     /* 발판 두 개를 모두 밟으면 문이 열림 */
     g.actor[1] = m.plate[1];
-    g.track[0].keys[1] = '.';
-    g.track[1].keys[1] = '.';
-    step(&g, '.');
+    step(&g, '.', "..");
     erase();
     draw_field(&g, "LIVE", 1);
     capture();

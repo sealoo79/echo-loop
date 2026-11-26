@@ -52,18 +52,16 @@ static void move_actor(Game *g, int i, char c)
     g->actor[i] = (Pos){x + a, y + b};
 }
 
-void step(Game *g, char c)
+void step(Game *g, Action player, const Action echo[])
 {
     if (g->won || g->tick >= g->m->limit)
         return;
-    int r = g->round, t = g->tick;
-    g->track[r].keys[t] = c;
-    g->track[r].n = t + 1;
+    int r = g->round;
 
     /* ① 지금의 플레이어 ② Echo (회차 순) */
-    move_actor(g, r, c);
+    move_actor(g, r, player);
     for (int i = 0; i < r; i++)
-        move_actor(g, i, g->track[i].keys[t]);
+        move_actor(g, i, echo[i]);
 
     /* ③ 발판·문 */
     int needed[PLATES] = {0}, active[PLATES] = {0}, occupied[PLATES] = {0};
