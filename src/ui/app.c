@@ -111,6 +111,7 @@ void app_paint(void)
     }
 
     const char *hint = NULL;
+    char buf[80];
     switch (app.screen) {
     case PLAY:
         hint = "LIVE";
@@ -119,10 +120,12 @@ void app_paint(void)
         hint = "ENTER START   /   ESC QUIT";
         break;
     case REWIND:
-        hint = "SELECT LOOP   /   1-current loop   /   ESC CANCEL";
+        snprintf(buf, sizeof buf, "SELECT LOOP 1-%d   /   ESC CANCEL", app.g.round + 1);
+        hint = buf;
         break;
     case FAIL:
-        hint = "TIME OVER   /   SELECT LOOP WITH NUMBER   /   T REWIND";
+        snprintf(buf, sizeof buf, "TIME OVER   /   SELECT LOOP 1-%d   /   ESC QUIT", app.g.round + 1);
+        hint = buf;
         break;
     case REPLAY:
         hint = "REPLAY   /   ESC BACK";
