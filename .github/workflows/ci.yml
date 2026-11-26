@@ -1,0 +1,18 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ncurses
+        run: sudo apt-get update && sudo apt-get install -y libncurses-dev pkg-config
+      - name: Build
+        run: make CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"
+      - name: Test
+        run: make test
