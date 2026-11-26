@@ -1,0 +1,196 @@
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include "app.h"
+#include "keys.h"
+#include "session.h"
+
+#include <assert.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* 누른 채로 한 틱을 진행한다. */
+static void hold_tick(char action)
+{
+    app_key_down(action);
+    app_advance(app.due);
+    app_key_up(action);
+}
+
+static void idle_tick(void)
+{
+    app_advance(app.due);
+}
+
+static Pos player(void)
+{
+    return app.g.actor[app.g.round];
+}
+
+static void test_keys(void)
+{
+    keys_clear();
+    assert(keys_action() == '.');
+    keys_down('d');
+    keys_down('w');
+    assert(keys_action() == 'w');
+    keys_up('w');
+    assert(keys_action() == 'd');
+    keys_down(-1);
+    keys_down(1000);
+    keys_up(-1);
+    keys_up(1000);
+    assert(keys_action() == 'd');
+    keys_clear();
+    assert(keys_action() == '.');
+}
+
+static void test_start(void)
+{
+    assert(app_boot());
+    assert(app.screen == HOME && !app.exists && app.storage_ok);
+    assert(app.g.m == &app.maps[0] && app.g.round == 0 && app.g.tick == 0);
+
+    app_input('1');
+    assert(app.screen == READY);
+
+    /* 대기 화면에서는 키를 눌러도 움직이지 않고, 눌린 상태로 남지 않는다. */
+    app_key_down('d');
+    assert(keys_action() == '.');
+    app_advance(app.due);
+    assert(app.g.tick == 0);
+
+    app_input('\n');
+    assert(app.screen == PLAY);
+
+    /* 기준 시각 전에는 틱이 진행되지 않는다. */
+    app_advance(app.due - 1);
+    assert(app.g.tick == 0);
+}
+
+/* 1회차: 키를 누르고 있으면 계속 이동해 발판까지 간 뒤 기다린다. */
+static void test_first_round(void)
+{
+    Pos start = player();
+    app_key_down('D');
+    for (int i = 0; i < 3; i++)
+        idle_tick();
+    app_key_up('d');
+    assert(player().x == start.x + 3 && player().y == start.y);
+
+    app_key_down('w');
+    for (int i = 0; i < 3; i++)
+        idle_tick();
+    app_key_up('w');
+    assert(player().x == start.x + 3 && player().y == start.y - 3);
+
+    idle_tick();
+    assert(player().x == start.x + 3 && player().y == start.y - 3);
+
+    while (app.g.round == 0)
+        idle_tick();
+    assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 0);
+}
+
+static void test_rewind(void)
+{
+    /* 뗌 신호가 없는 입력은 한 틱만 움직인다. */
+    Pos start = player();
+    app_input('d');
+    idle_tick();
+    idle_tick();
+    assert(player().x == start.x + 1);
+
+    app_input('t');
+    assert(app.screen == REWIND);
+    int tick = app.g.tick;
+    idle_tick();
+    assert(app.g.tick == tick);
+    app_input('2');
+    assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 0);
+    assert(app.save.current == 1);
+}
+
+static void test_pause(void)
+{
+    app_key_down('d');
+    app.pending = 'd';
+    app_pause();
+    assert(keys_action() == '.' && app.pending == '.' && app.g.tick == 0);
+}
+
+/* 2회차: Echo가 발판을 누르는 동안 문을 지나 출구에 도착한다. */
+static void test_clear_and_quit(void)
+{
+    for (int i = 0; i < 10; i++)
+        idle_tick();
+    while (app.screen == PLAY)
+        hold_tick('d');
+    assert(app.screen == CLEAR && app.g.won && app.g.tick == 34);
+    assert(app.save.finished == 1 && app.save.rewinds[0] == 1);
+
+    app_input('\n');
+    assert(app.screen == READY && app.save.stage == 2);
+
+    app_input(27);
+    assert(app.screen == QUIT);
+    app_input('N');
+    assert(app.screen == READY);
+    app_input(27);
+    app_input('y');
+    assert(app.closed);
+}
+
+static void test_continue(void)
+{
+    app = (App){0};
+    assert(app_boot());
+    assert(app.screen == HOME && app.exists && !app.closed);
+    app_input('2');
+    assert(app.screen == READY && app.g.m->id == 2 && app.g.round == 0);
+}
+
+static void remove_saves(void)
+{
+    DIR *dir = opendir("save");
+    assert(dir);
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        char path[512];
+        snprintf(path, sizeof path, "save/%s", entry->d_name);
+        assert(unlink(path) == 0);
+    }
+    assert(closedir(dir) == 0 && rmdir("save") == 0);
+}
+
+int main(void)
+{
+    /* 실제 저장 파일을 건드리지 않도록 임시 폴더에서 실행한다. */
+    char root[1024], maps[1100];
+    int cwd = open(".", O_RDONLY);
+    assert(cwd >= 0 && getcwd(root, sizeof root));
+    snprintf(maps, sizeof maps, "%s/maps", root);
+    char tmp[] = "/tmp/echo-flow-XXXXXX";
+    assert(mkdtemp(tmp) && chdir(tmp) == 0 && symlink(maps, "maps") == 0);
+
+    session_set_no_fork(1);
+    test_keys();
+    test_start();
+    test_first_round();
+    test_rewind();
+    test_pause();
+    test_clear_and_quit();
+    test_continue();
+    session_stop_echoes();
+
+    remove_saves();
+    assert(unlink("maps") == 0);
+    assert(fchdir(cwd) == 0 && close(cwd) == 0 && rmdir(tmp) == 0);
+    puts("PASS: keys, boot, held movement, rewind, pause, clear, quit and continue");
+    return 0;
+}

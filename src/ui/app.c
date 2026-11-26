@@ -2,32 +2,15 @@
 #include "app.h"
 #include "input.h"
 #include "render.h"
-#include "session.h"
 #include "sim.h"
-#include "store.h"
 
-#include <ctype.h>
 #include <curses.h>
 #include <stdio.h>
-
-App app = {.storage_ok = 1, .pending = '.'};
-
-void app_message(const char *s, enum Screen next)
-{
-    snprintf(app.notice, sizeof app.notice, "%s", s);
-    app.after = next;
-    app.screen = NOTICE;
-}
 
 /* 80x24 영역 기준 (y, x) 위치에 문자열 */
 static void line(int y, int x, const char *s)
 {
     mvaddnstr((LINES - 24) / 2 + y, (COLS - 80) / 2 + x, s, 79 - x);
-}
-
-static int is_enter(int c)
-{
-    return c == '\n' || c == '\r' || c == KEY_ENTER;
 }
 
 static void paint_menu(void)
@@ -147,150 +130,23 @@ void app_paint(void)
     refresh();
 }
 
-/* ESC: 지금 화면에서 한 단계 뒤로 */
-static void on_escape(void)
+/* curses의 Enter 값들을 두 화면 공통 값으로 바꾼다. */
+static int common_key(int c)
 {
-    switch (app.screen) {
-    case QUIT:
-        app.screen = app.prev;
-        session_timing();
-        break;
-    case REPLAY:
-    case CHOICE:
-        app.screen = LOAD;
-        break;
-    case LOAD:
-    case NEWCHECK:
-        app.screen = HOME;
-        break;
-    case REWIND:
-        app.screen = app.back;
-        session_timing();
-        break;
-    default:
-        app.prev = app.screen;
-        app.screen = QUIT;
-        break;
-    }
+    return c == '\r' || c == KEY_ENTER ? '\n' : c;
 }
 
-void app_input(int c)
+void app_terminal_key(int c)
 {
     /* 확장 키보드 이벤트: 누름(1), 반복(2), 뗌(3) */
     if (c >= EVENT_BASE && c < EVENT_BASE + 384) {
-        int n = c - EVENT_BASE, action = n / 3, event = n % 3 + 1;
-        if (event == 3) {
-            input_release(action);
-            return;
-        }
-        if (app.screen == PLAY && is_action(action))
-            input_hold(action);
-        else if (event == 2)
-            return;
-        c = action;
-    }
-    if (c >= 0 && c < 256)
-        c = tolower((unsigned char)c);
-    if (c == 27) {
-        on_escape();
+        int n = c - EVENT_BASE, key = common_key(n / 3), event = n % 3 + 1;
+        if (event == 3)
+            app_key_up(key);
+        else if (event == 1 || (app.screen == PLAY && is_action(key)))
+            app_key_down(key);
         return;
     }
-
-    switch (app.screen) {
-    case HOME:
-        if (c == '1' || is_enter(c)) {
-            if (app.exists)
-                app.screen = NEWCHECK;
-            else
-                session_start_new();
-        } else if (app.exists && c == '2') {
-            session_resume();
-        } else if (app.exists && (c == '3' || (c == '4' && app.save.finished))) {
-            app.back = c == '4' ? REPLAY : HOME;
-            app.screen = LOAD;
-        }
-        break;
-    case NEWCHECK:
-        if (c == 'y')
-            session_start_new();
-        else if (c == 'n')
-            app.screen = HOME;
-        break;
-    case BAD:
-        if (c == 'y') {
-            backup_save();
-            session_start_new();
-        } else if (c == 'n') {
-            app.closed = 1;
-        }
-        break;
-    case READY:
-        if (is_enter(c)) {
-            app.screen = PLAY;
-            session_timing();
-        }
-        break;
-    case PLAY:
-        if (c == 't') {
-            app.screen = REWIND;
-            app.back = PLAY;
-        } else if (c > 0 && c < 128 && is_action(c)) {
-            app.pending = (char)c;
-        }
-        break;
-    case FAIL:
-        if (c == 't') {
-            app.screen = REWIND;
-            app.back = FAIL;
-            break;
-        }
-        /* fall through */
-    case REWIND:
-        if (c >= '1' && c <= '1' + app.g.round)
-            session_rewind_to(c - '1');
-        break;
-    case CLEAR:
-        if (is_enter(c))
-            session_enter_map(app.save.stage);
-        break;
-    case ENDING:
-        if (is_enter(c))
-            app.closed = 1;
-        break;
-    case LOAD:
-        if (c >= '1' && c <= '5') {
-            app.pick = c - '0';
-            if (app.back == REPLAY) {
-                if (app.pick <= app.save.finished)
-                    session_replay_stage();
-            } else if (app.pick <= app.save.finished) {
-                app.screen = CHOICE;
-            } else if (app.pick == app.save.finished + 1) {
-                session_enter_map(app.pick);
-            }
-        }
-        break;
-    case CHOICE:
-        if (c == '1')
-            session_enter_map(app.pick);
-        else if (c == '2')
-            session_replay_stage();
-        break;
-    case NOTICE:
-        if (is_enter(c)) {
-            app.screen = app.after;
-            session_timing();
-        }
-        break;
-    case QUIT:
-        if (c == 'y') {
-            app.closed = 1;
-        } else if (c == 'n') {
-            app.screen = app.prev;
-            session_timing();
-        }
-        break;
-    default:
-        break;
-    }
+    /* 일반 문자는 뗌 신호가 없으므로 누르고 있는 상태로 두지 않는다. */
+    app_input(common_key(c));
 }

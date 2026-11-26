@@ -15,10 +15,4 @@ void input_restore_keyboard(void);
  */
 int input_wait(int timeout_ms);
 
-/* 누르고 있는 이동 키 중 가장 최근 것, 없으면 '.' */
-char input_held_action(void);
-void input_hold(int action);
-void input_release(int action);
-void input_clear_held(void);
-
 #endif

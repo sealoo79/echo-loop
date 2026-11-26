@@ -1,0 +1,203 @@
+#include "app.h"
+#include "clock.h"
+#include "keys.h"
+#include "map.h"
+#include "session.h"
+#include "sim.h"
+#include "store.h"
+
+#include <ctype.h>
+#include <stdio.h>
+
+/* 2D 터미널과 2.5D 창이 함께 쓰는 게임 상태와 화면 흐름 */
+App app = {.storage_ok = 1, .pending = '.'};
+
+int app_boot(void)
+{
+    for (int i = 0; i < LEVELS; i++)
+        if (!read_map(&app.maps[i], i + 1))
+            return 0;
+
+    app.storage_ok = store_init();
+    int saved = load_save(&app.save);
+    app.exists = saved == 1;
+    app.screen = saved < 0 ? BAD : HOME;
+
+    /* 시작 메뉴 뒤에도 맵을 그릴 수 있도록 1번 맵의 시작 상태를 둔다. */
+    app.g = (Game){.m = &app.maps[0]};
+    reset_loop(&app.g, 0);
+    session_timing();
+    return 1;
+}
+
+void app_advance(int64_t now_ms)
+{
+    while ((app.screen == PLAY || app.screen == REPLAY) && now_ms >= app.due) {
+        app.due += TICK_MS;
+        session_tick();
+    }
+}
+
+void app_pause(void)
+{
+    session_timing();
+}
+
+void app_message(const char *s, enum Screen next)
+{
+    snprintf(app.notice, sizeof app.notice, "%s", s);
+    app.after = next;
+    app.screen = NOTICE;
+}
+
+static int lower(int c)
+{
+    return c >= 0 && c < 256 ? tolower(c) : c;
+}
+
+/* ESC: 지금 화면에서 한 단계 뒤로 */
+static void on_escape(void)
+{
+    switch (app.screen) {
+    case QUIT:
+        app.screen = app.prev;
+        session_timing();
+        break;
+    case REPLAY:
+    case CHOICE:
+        app.screen = LOAD;
+        break;
+    case LOAD:
+    case NEWCHECK:
+        app.screen = HOME;
+        break;
+    case REWIND:
+        app.screen = app.back;
+        session_timing();
+        break;
+    default:
+        app.prev = app.screen;
+        app.screen = QUIT;
+        break;
+    }
+}
+
+void app_input(int c)
+{
+    c = lower(c);
+    if (c == 27) {
+        on_escape();
+        return;
+    }
+
+    switch (app.screen) {
+    case HOME:
+        if (c == '1' || c == '\n') {
+            if (app.exists)
+                app.screen = NEWCHECK;
+            else
+                session_start_new();
+        } else if (app.exists && c == '2') {
+            session_resume();
+        } else if (app.exists && (c == '3' || (c == '4' && app.save.finished))) {
+            app.back = c == '4' ? REPLAY : HOME;
+            app.screen = LOAD;
+        }
+        break;
+    case NEWCHECK:
+        if (c == 'y')
+            session_start_new();
+        else if (c == 'n')
+            app.screen = HOME;
+        break;
+    case BAD:
+        if (c == 'y') {
+            backup_save();
+            session_start_new();
+        } else if (c == 'n') {
+            app.closed = 1;
+        }
+        break;
+    case READY:
+        if (c == '\n') {
+            app.screen = PLAY;
+            session_timing();
+        }
+        break;
+    case PLAY:
+        if (c == 't') {
+            app.screen = REWIND;
+            app.back = PLAY;
+        } else if (c > 0 && c < 128 && is_action(c)) {
+            app.pending = (char)c;
+        }
+        break;
+    case FAIL:
+        if (c == 't') {
+            app.screen = REWIND;
+            app.back = FAIL;
+            break;
+        }
+        /* fall through */
+    case REWIND:
+        if (c >= '1' && c <= '1' + app.g.round)
+            session_rewind_to(c - '1');
+        break;
+    case CLEAR:
+        if (c == '\n')
+            session_enter_map(app.save.stage);
+        break;
+    case ENDING:
+        if (c == '\n')
+            app.closed = 1;
+        break;
+    case LOAD:
+        if (c >= '1' && c <= '5') {
+            app.pick = c - '0';
+            if (app.back == REPLAY) {
+                if (app.pick <= app.save.finished)
+                    session_replay_stage();
+            } else if (app.pick <= app.save.finished) {
+                app.screen = CHOICE;
+            } else if (app.pick == app.save.finished + 1) {
+                session_enter_map(app.pick);
+            }
+        }
+        break;
+    case CHOICE:
+        if (c == '1')
+            session_enter_map(app.pick);
+        else if (c == '2')
+            session_replay_stage();
+        break;
+    case NOTICE:
+        if (c == '\n') {
+            app.screen = app.after;
+            session_timing();
+        }
+        break;
+    case QUIT:
+        if (c == 'y') {
+            app.closed = 1;
+        } else if (c == 'n') {
+            app.screen = app.prev;
+            session_timing();
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void app_key_down(int c)
+{
+    c = lower(c);
+    if (app.screen == PLAY && is_action(c))
+        keys_down(c);
+    app_input(c);
+}
+
+void app_key_up(int c)
+{
+    keys_up(lower(c));
+}

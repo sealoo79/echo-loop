@@ -1,5 +1,6 @@
 # 빌드 결과
 echoloop
+echoloop-gui
 *.o
 *.d
 tests/bin/

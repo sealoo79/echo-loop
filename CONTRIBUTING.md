@@ -5,13 +5,24 @@ Echo Loop 팀 협업 규칙입니다. 작업 전에 이 문서와 맡은 이슈 
 
 ## 1. 개발 환경과 명령
 
+화면은 두 가지이고, 게임 규칙·맵·저장 파일·Echo 프로세스·화면 흐름은 함께 씁니다.
+
+| 모드 | 빌드 → 실행 | 필요한 라이브러리 |
+|---|---|---|
+| 2D 터미널 (기본) | `make` → `./echoloop` | ncursesw |
+| 2.5D 창 | `make gui` → `./echoloop-gui` | GTK 3 |
+
 - Ubuntu 24.04, C11, GCC, GNU Make, ncursesw
+- `make`와 `make test`는 GTK 없이도 동작해야 합니다.
+- 두 모드는 같은 `save/` 폴더를 씁니다.
 - 과제 규정: **C만 사용**합니다. 셸 스크립트나 다른 언어 파일(`.sh`, `.py` 등)은 올리지 않습니다.
 - 과제 규정: 다른 팀이나 오픈소스 코드를 복사하지 않습니다(위반 시 F).
 
 ```bash
 sudo apt install build-essential libncurses-dev valgrind
 ```
+
+2.5D 모드까지 빌드하려면 Ubuntu는 `sudo apt install pkg-config libgtk-3-dev`, Mac은 `brew install pkg-config gtk+3`를 추가로 설치합니다.
 
 | 명령 | 설명 | 생기는 시점 |
 |---|---|---|
@@ -22,6 +33,7 @@ sudo apt install build-essential libncurses-dev valgrind
 | `make valgrind` | 테스트를 Valgrind로 실행 | #9 |
 | `make verify-solutions` | `maps/solutions` 정답 검증 | #9 |
 | `./echoloop --no-fork` | Echo를 자식 프로세스 없이 실행 (디버깅용) | #6 |
+| `make gui` | `./echoloop-gui` 빌드 (창 코드 #26 필요) | #24 |
 
 Mac에서 작업해도 PR 올리기 전에 Ubuntu(VM 또는 CI)에서 `make && make test`가 통과해야 합니다.
 
@@ -38,21 +50,25 @@ Mac에서 작업해도 PR 올리기 전에 Ubuntu(VM 또는 CI)에서 `make && m
 | `src/store/**`, `tests/test_store.c` | #5 파일 |
 | `src/echo/**`, `src/session/**`, `include/echo.h`, `tests/test_echo.c` | #6 Echo |
 | `src/ui/**`, `src/main.c`, `tests/test_render.c` | #7 화면 |
+| `src/game/**`, `src/core/keys.c`, `tests/test_flow.c` | #24 공통 흐름 |
+| `src/gui/scene.c`, `tests/test_scene.c` | #25 2.5D 장면 |
+| `src/gui/window.c` | #26 2.5D 창 |
 | `maps/*.map`, `maps/solutions/**`, `docs/maps.md` | #8 스테이지 |
 | `tests/test_replay.c`, `tests/test_prototype.c`, `tests/fixtures/replay/**` | #9 테스트 |
 | `README.md`, `docs/**` (`docs/maps.md` 제외) | #10 통합 |
 
 - `include/*.h`(함수 모양, 구조체)를 바꾸면 **헤더, 구현, 모든 호출부를 한 PR에서 함께** 고치고 #1 담당의 리뷰를 받습니다. 헤더만 바꾸는 PR은 빌드가 깨집니다.
 - 이슈 본문에 '함께 수정 가능'으로 적힌 파일은 그 이슈에서 고칠 수 있습니다.
-- 테스트 파일은 파일마다 자기 `main()`을 가집니다. Makefile이 `tests/test_*.c`를 자동으로 찾으므로 새 테스트를 추가해도 Makefile은 고치지 않습니다.
-- 실행 중 생기는 `save/`, 빌드 결과(`echoloop`, `*.o`, `tests/bin/`)는 커밋하지 않습니다.
+- 테스트 파일은 파일마다 자기 `main()`을 가집니다. Makefile이 `tests/test_*.c`를 자동으로 찾으므로 새 테스트를 추가해도 Makefile은 고치지 않습니다. (`test_flow`, `test_scene`은 연결하는 파일이 달라 Makefile에 따로 규칙이 있습니다.)
+- 실행 중 생기는 `save/`, 빌드 결과(`echoloop`, `echoloop-gui`, `*.o`, `tests/bin/`)는 커밋하지 않습니다.
 
 ## 3. 고정 값
 
 | 이름 | 값 | 설명 |
 |---|---|---|
 | 틱 | 100ms | 게임 상태를 한 번 갱신하는 단위 |
-| 화면 | 80 × 24 | 더 작으면 게임을 멈춤 |
+| 2D 화면 | 80 × 24 | 더 작으면 게임을 멈춤 |
+| 2.5D 논리 화면 | 1280 × 760 | `include/scene.h`, 창 크기에 맞춰 비율 유지 |
 | 맵 최대 크기 | 60 × 18 | |
 | 발판 최대 개수 | 6 | `PLATES` |
 | 최대 회차 상한 | 5 | `ROUNDS`, Echo는 최대 4개 |
@@ -70,7 +86,7 @@ Mac에서 작업해도 PR 올리기 전에 Ubuntu(VM 또는 CI)에서 `make && m
 | `q` `e` `z` `c` | Q E Z C | 왼쪽 위 · 오른쪽 위 · 왼쪽 아래 · 오른쪽 아래 |
 | `k` | K | 상호작용 (예약, 지금 반응하는 장치 없음) |
 
-그 밖의 키: `T` 되돌리기, `Enter`(`\n`, `\r`, `KEY_ENTER` 모두) 시작·확인, `Esc` 종료 확인·취소, 숫자 키 메뉴·회차·스테이지 선택, `Y`/`N` 확인 질문.
+그 밖의 키: `T` 되돌리기, `Enter` 시작·확인(화면 흐름에는 `\n`으로 전달), `Esc` 종료 확인·취소, 숫자 키 메뉴·회차·스테이지 선택, `Y`/`N` 확인 질문.
 
 ## 4. 게임 규칙
 
@@ -128,6 +144,9 @@ Relay 150 3 2        ← 이름  제한틱  최대회차  발판수
 
 ## 6. 화면 흐름
 
+화면 흐름은 두 모드가 함께 쓰고(`src/game/flow.c`), 각 화면은 그리기와 키 입력만 담당합니다.
+키는 `app_input()`으로 전달합니다. 키를 뗀 신호까지 받는 입력은 `app_key_down()`·`app_key_up()`을 씁니다.
+
 | 화면 | 들어오는 때 | 키 → 다음 화면 |
 |---|---|---|
 | 시작 메뉴 | 실행 | 1 NEW GAME, 2 CONTINUE, 3 LOAD, 4 REPLAY. 저장이 없으면 2·3 숨김, 클리어한 스테이지가 없으면 4 숨김 |
@@ -142,9 +161,10 @@ Relay 150 3 2        ← 이름  제한틱  최대회차  발판수
 | 엔딩 | 마지막 스테이지 클리어 | 스테이지별 되돌리기 횟수와 합계. Enter 종료 |
 | 리플레이 | REPLAY 선택 | 입력 없이 재생. Esc 목록으로 |
 | 종료 확인 | Esc | Y 종료 / N 이전 화면 |
-| 크기 부족 | 터미널이 80 × 24보다 작음 | 다시 커지면 이전 화면, 멈춘 동안 시간 안 줄어듦 |
+| 크기 부족 (2D) | 터미널이 80 × 24보다 작음 | 다시 커지면 이전 화면, 멈춘 동안 시간 안 줄어듦 |
+| 창 비활성 (2.5D) | 다른 창으로 전환 | 돌아오면 이어서, 멈춘 동안 시간 안 줄어듦 |
 
-화면 문구는 영어로 씁니다(한글은 2칸을 차지해 정렬이 어긋남). 기호는 ☻ 나, ⬦ Echo, ░ 벽, ☒/☐ 문, ◌/◉ 발판, ⚑ 출구.
+화면 문구는 영어로 씁니다(한글은 2칸을 차지해 정렬이 어긋남). 2D 기호는 ☻ 나, ⬦ Echo, ░ 벽, ☒/☐ 문, ◌/◉ 발판, ⚑ 출구.
 
 ## 7. Echo 프로세스 (#6)
 
@@ -158,7 +178,7 @@ Relay 150 3 2        ← 이름  제한틱  최대회차  발판수
 ## 8. 코드 규칙
 
 - C11, `-Wall -Wextra -Wpedantic`에서 경고가 없게 합니다.
-- ncurses는 `src/core/`와 `src/ui/`에서만 씁니다. 나머지 모듈과 테스트는 화면 없이 동작해야 합니다.
+- ncurses는 `src/ui/`와 `src/core/term.c`·`input.c`에서만, GTK는 `src/gui/window.c`에서만 씁니다. 나머지 모듈과 테스트는 화면 라이브러리 없이 동작해야 합니다.
 - `src/sim/`(게임 규칙)은 파일, 시간, 시그널, 전역 변수를 쓰지 않습니다.
 - 시스템 콜 반환값은 항상 확인합니다. `EINTR`이면 다시 시도합니다.
 - 시그널 핸들러에서는 플래그만 세웁니다(`volatile sig_atomic_t`).
