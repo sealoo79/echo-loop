@@ -1,0 +1,144 @@
+#include "sim.h"
+#include "app.h"
+#include "session.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+static const Map puzzle = {
+    .tile = {
+        "#######",
+        "#@..#.#",
+        "#.aA.!#",
+        "#..b..#",
+        "#######",
+    },
+    .w = 7, .h = 5, .limit = 8, .max = 3, .np = 2,
+    .start = {1, 1}, .goal = {5, 2},
+    .plate = {{2, 2}, {3, 3}}, .required = {1, 1}, .gate = {0, 0},
+};
+
+static void expect_pos(Pos p, int x, int y)
+{
+    assert(p.x == x && p.y == y);
+}
+
+static void test_collision(void)
+{
+    Game g = {.m = &puzzle};
+    reset_loop(&g, 0);
+
+    step(&g, 'w', NULL);
+    expect_pos(g.actor[0], 1, 1);
+
+    g.actor[0] = (Pos){3, 1};
+    g.open[0] = 1;
+    step(&g, 'c', NULL);
+    expect_pos(g.actor[0], 3, 1);
+
+    g.actor[0] = (Pos){2, 2};
+    step(&g, 'd', NULL);
+    expect_pos(g.actor[0], 2, 2);
+    assert(!g.open[0]);
+}
+
+static void test_gate(void)
+{
+    Game g = {.m = &puzzle};
+    reset_loop(&g, 2);
+    g.actor[0] = (Pos){1, 2};
+    g.actor[1] = (Pos){2, 3};
+    g.actor[2] = (Pos){4, 2};
+
+    step(&g, 'a', "d.");
+    assert(g.charge[0] && !g.charge[1] && !g.open[0]);
+
+    step(&g, 'a', ".d");
+    expect_pos(g.actor[2], 4, 2);
+    assert(g.charge[0] && g.charge[1] && g.open[0]);
+
+    step(&g, 'a', "a.");
+    expect_pos(g.actor[2], 3, 2);
+    assert(!g.charge[0] && g.open[0]);
+
+    step(&g, 'd', "..");
+    expect_pos(g.actor[2], 4, 2);
+    assert(!g.open[0]);
+}
+
+static void test_finished_tick(void)
+{
+    Map map = puzzle;
+    map.limit = 1;
+    Game g = {.m = &map};
+    reset_loop(&g, 0);
+    step(&g, '.', NULL);
+    step(&g, 'd', NULL);
+    assert(g.tick == 1 && !g.won);
+    assert(g.track[0].n == 0);
+    expect_pos(g.actor[0], 1, 1);
+
+    map.limit = 8;
+    reset_loop(&g, 0);
+    g.actor[0] = (Pos){4, 2};
+    step(&g, 'd', NULL);
+    step(&g, 'a', NULL);
+    assert(g.tick == 1 && g.won);
+    assert(g.track[0].n == 0);
+    expect_pos(g.actor[0], 5, 2);
+}
+
+static void test_exit(void)
+{
+    Map map = puzzle;
+    map.limit = 2;
+    Game g = {.m = &map};
+    reset_loop(&g, 1);
+    g.actor[0] = g.actor[1] = (Pos){4, 2};
+    g.track[0] = (Track){.n = 2, .keys = "aa"};
+
+    step(&g, '.', "d");
+    expect_pos(g.actor[0], 5, 2);
+    assert(!g.won);
+
+    step(&g, 'd', ".");
+    expect_pos(g.actor[0], 5, 2);
+    expect_pos(g.actor[1], 5, 2);
+    assert(g.won && g.tick == map.limit);
+}
+
+static void test_replay(void)
+{
+    app.g = (Game){.m = &puzzle};
+    app.screen = PLAY;
+    reset_loop(&app.g, 0);
+    app.g.actor[0] = (Pos){2, 2};
+    app.pending = '.';
+    session_tick();
+    app.pending = 'd';
+    session_tick();
+    expect_pos(app.g.actor[0], 2, 2);
+    assert(app.g.track[0].n == 2 && app.g.track[0].keys[1] == 'd');
+
+    reset_loop(&app.g, 1);
+    app.g.actor[0] = (Pos){2, 2};
+    app.g.actor[1] = (Pos){2, 3};
+    app.pending = 'd';
+    session_tick();
+    assert(app.g.open[0]);
+
+    app.pending = '.';
+    session_tick();
+    expect_pos(app.g.actor[0], 3, 2);
+}
+
+int main(void)
+{
+    test_collision();
+    test_gate();
+    test_finished_tick();
+    test_exit();
+    test_replay();
+    puts("PASS: collisions, plates, gates, exit and Echo replay");
+    return 0;
+}
