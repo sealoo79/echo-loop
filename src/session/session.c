@@ -2,8 +2,31 @@
 #include "app.h"
 #include "clock.h"
 #include "input.h"
+#include "echo.h"
 #include "sim.h"
 #include "store.h"
+
+static EchoPool echoes;
+static int no_fork;
+
+void session_set_no_fork(int enabled)
+{
+    no_fork = enabled;
+}
+
+void session_stop_echoes(void)
+{
+    echo_stop(&echoes);
+}
+
+static void begin_round(int round)
+{
+    reset_loop(&app.g, round);
+    if (!no_fork)
+        echo_start(&echoes, &app.g);
+    else
+        echo_stop(&echoes);
+}
 
 void session_timing(void)
 {
@@ -29,7 +52,7 @@ void session_enter_map(int n)
     app.save.done = 0;
     app.save.current = 0;
     app.g = (Game){.m = &app.maps[n - 1]};
-    reset_loop(&app.g, 0);
+    begin_round(0);
     if (session_checkpoint())
         trim(n, 0);
     app.screen = READY;
@@ -46,6 +69,7 @@ void session_start_new(void)
 /* 저장된 끝난 회차들을 불러와 다음 회차부터 이어서 */
 void session_resume(void)
 {
+    session_stop_echoes();
     app.g = (Game){.m = &app.maps[app.save.stage - 1]};
     if (app.save.done > app.g.m->max) {
         app.screen = BAD;
@@ -67,7 +91,7 @@ void session_resume(void)
         reset_loop(&app.g, n - 1);
         app.screen = FAIL;
     } else {
-        reset_loop(&app.g, n);
+        begin_round(n);
         app.screen = READY;
     }
     if (err < 0)
@@ -84,13 +108,14 @@ void session_rewind_to(int r)
     app.save.current++;
     if (session_checkpoint())
         trim(app.save.stage, r);
-    reset_loop(&app.g, r);
+    begin_round(r);
     app.screen = PLAY;
     session_timing();
 }
 
 void session_replay_stage(void)
 {
+    session_stop_echoes();
     app.g = (Game){.m = &app.maps[app.pick - 1]};
     int e = get_replay(&app.g, &app.movie);
     if (e < 0) {
@@ -109,8 +134,7 @@ void session_tick(void)
     int t = app.g.tick, r = app.g.round;
     if (!app.g.won && t < app.g.m->limit) {
         Action echo[ROUNDS - 1];
-        for (int i = 0; i < r; i++)
-            echo[i] = app.g.track[i].keys[t];
+        echo_actions(&echoes, &app.g, echo);
 
         Action player;
         if (replay) {
@@ -133,6 +157,7 @@ void session_tick(void)
     }
 
     if (app.g.won) {
+        session_stop_echoes();
         if (app.storage_ok && !put_replay(&app.g))
             app.storage_ok = 0;
         app.save.rewinds[app.save.stage - 1] = app.save.current;
@@ -153,9 +178,11 @@ void session_tick(void)
             app.storage_ok = 0;
         app.save.done = app.g.round + 1;
         session_checkpoint();
-        if (app.save.done == app.g.m->max)
+        if (app.save.done == app.g.m->max) {
+            session_stop_echoes();
             app.screen = FAIL;
-        else
-            reset_loop(&app.g, app.save.done);
+        } else {
+            begin_round(app.save.done);
+        }
     }
 }

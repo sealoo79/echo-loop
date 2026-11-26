@@ -20,3 +20,5 @@ jobs:
         run: make validate-maps CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"
       - name: Check storage leaks
         run: valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect,possible --track-fds=yes --error-exitcode=1 ./tests/bin/test_store
+      - name: Check Echo cleanup
+        run: valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect,possible --track-fds=yes --error-exitcode=1 ./tests/bin/test_echo

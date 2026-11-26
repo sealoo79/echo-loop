@@ -9,6 +9,8 @@ int session_checkpoint(void);
 
 void session_enter_map(int n);
 void session_start_new(void);
+void session_set_no_fork(int enabled);
+void session_stop_echoes(void);
 void session_resume(void);
 void session_rewind_to(int r);
 void session_replay_stage(void);
