@@ -1,0 +1,151 @@
+#include "session.h"
+#include "app.h"
+#include "clock.h"
+#include "input.h"
+#include "sim.h"
+#include "store.h"
+
+void session_timing(void)
+{
+    app.due = clock_now_ms() + TICK_MS;
+    app.pending = '.';
+    input_clear_held();
+}
+
+int session_checkpoint(void)
+{
+    if (!app.storage_ok || !put_save(&app.save)) {
+        app.storage_ok = 0;
+        return 0;
+    }
+    app.exists = 1;
+    return 1;
+}
+
+/* n 스테이지 1회차부터 시작 (대기 화면) */
+void session_enter_map(int n)
+{
+    app.save.stage = n;
+    app.save.done = 0;
+    app.save.current = 0;
+    app.g = (Game){.m = &app.maps[n - 1]};
+    reset_loop(&app.g, 0);
+    if (session_checkpoint())
+        trim(n, 0);
+    app.screen = READY;
+    session_timing();
+}
+
+void session_start_new(void)
+{
+    app.save = (Save){0};
+    app.storage_ok = store_init();
+    session_enter_map(1);
+}
+
+/* 저장된 끝난 회차들을 불러와 다음 회차부터 이어서 */
+void session_resume(void)
+{
+    app.g = (Game){.m = &app.maps[app.save.stage - 1]};
+    if (app.save.done > app.g.m->max) {
+        app.screen = BAD;
+        return;
+    }
+    int n = app.save.done, err = 0;
+    for (int i = 0; i < n; i++) {
+        err = get_track(&app.g, i);
+        if (err < 0) {
+            /* 맵이 바뀌었으면 1회차부터, 기록이 손상됐으면 그 직전 회차까지 */
+            n = err == -2 ? 0 : i;
+            app.save.done = n;
+            if (session_checkpoint())
+                trim(app.save.stage, n);
+            break;
+        }
+    }
+    if (n == app.g.m->max) {
+        reset_loop(&app.g, n - 1);
+        app.screen = FAIL;
+    } else {
+        reset_loop(&app.g, n);
+        app.screen = READY;
+    }
+    if (err < 0)
+        app_message(err == -2 ? "MAP CHANGED - stage restarts at loop 1."
+                              : "DAMAGED RECORD - restored the last valid loop.",
+                    app.screen);
+    session_timing();
+}
+
+/* r 회차부터 다시. 저장을 먼저 고친 뒤 그 뒤 기록을 지운다. */
+void session_rewind_to(int r)
+{
+    app.save.done = r;
+    app.save.current++;
+    if (session_checkpoint())
+        trim(app.save.stage, r);
+    reset_loop(&app.g, r);
+    app.screen = PLAY;
+    session_timing();
+}
+
+void session_replay_stage(void)
+{
+    app.g = (Game){.m = &app.maps[app.pick - 1]};
+    int e = get_replay(&app.g, &app.movie);
+    if (e < 0) {
+        app_message(e == -2 ? "MAP CHANGED - replay unavailable."
+                            : "REPLAY FILE DAMAGED OR MISSING",
+                    LOAD);
+    } else {
+        app.screen = REPLAY;
+        session_timing();
+    }
+}
+
+void session_tick(void)
+{
+    int replay = app.screen == REPLAY;
+    char key;
+    if (replay)
+        key = app.movie.keys[app.g.tick];
+    else
+        key = app.pending != '.' ? app.pending : input_held_action();
+    app.pending = '.';
+    step(&app.g, key);
+
+    if (replay) {
+        if (app.g.won || app.g.tick >= app.movie.n)
+            app_message(app.g.won && app.g.tick == app.movie.n ? "REPLAY COMPLETE"
+                                                               : "REPLAY RESULT DIFFERS",
+                        LOAD);
+        return;
+    }
+
+    if (app.g.won) {
+        if (app.storage_ok && !put_replay(&app.g))
+            app.storage_ok = 0;
+        app.save.rewinds[app.save.stage - 1] = app.save.current;
+        if (app.save.finished < app.save.stage)
+            app.save.finished = app.save.stage;
+        app.save.done = 0;
+        int last = app.save.stage == LEVELS;
+        if (!last)
+            app.save.stage++;
+        app.save.current = 0;
+        session_checkpoint();
+        app.screen = last ? ENDING : CLEAR;
+        return;
+    }
+
+    if (app.g.tick == app.g.m->limit) {
+        if (app.storage_ok && !put_track(&app.g, app.g.round))
+            app.storage_ok = 0;
+        app.save.done = app.g.round + 1;
+        session_checkpoint();
+        if (app.save.done == app.g.m->max)
+            app.screen = FAIL;
+        else
+            reset_loop(&app.g, app.save.done);
+    }
+}

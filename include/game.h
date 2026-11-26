@@ -1,0 +1,53 @@
+#ifndef GAME_H
+#define GAME_H
+
+#include <stdint.h>
+
+#define LEVELS 5    /* 스테이지 수 */
+#define ROUNDS 5    /* 최대 회차 상한 */
+#define TICKS 250   /* 회차 길이 상한(틱) */
+#define PLATES 6    /* 발판·문 최대 개수 */
+
+typedef struct {
+    int x, y;
+} Pos;
+
+/* 맵 파일 하나의 내용 */
+typedef struct {
+    char name[48];
+    char tile[18][61];
+    int id, w, h;
+    int limit;              /* 제한 시간(틱) */
+    int max;                /* 최대 회차 */
+    int np;                 /* 발판 수 */
+    int required[PLATES];   /* 발판별 필요 틱 */
+    int gate[PLATES];       /* 발판별 연결된 문 번호 */
+    Pos start, goal, plate[PLATES];
+    uint32_t hash;          /* 맵 파일 FNV-1a 해시 */
+} Map;
+
+/* 한 회차의 행동 기록 (틱마다 1바이트) */
+typedef struct {
+    int n;
+    char keys[TICKS];
+} Track;
+
+typedef struct {
+    const Map *m;
+    int round, tick, won;
+    Pos actor[ROUNDS];      /* actor[round] = 지금의 플레이어, 그 앞은 Echo */
+    int charge[PLATES];
+    int open[PLATES];
+    Track track[ROUNDS];
+} Game;
+
+/* 저장 파일에 기록하는 진행 상황 */
+typedef struct {
+    int stage;              /* 현재 스테이지 */
+    int done;               /* 현재 스테이지에서 끝난 회차 수 */
+    int finished;           /* 클리어한 스테이지 수 */
+    int rewinds[LEVELS];    /* 스테이지별 되돌리기 횟수 */
+    int current;            /* 현재 스테이지의 되돌리기 횟수 */
+} Save;
+
+#endif
