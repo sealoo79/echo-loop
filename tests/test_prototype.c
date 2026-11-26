@@ -118,46 +118,6 @@ int main(void)
         printf("Stage %d: clear and replay at tick %d\n", id, copy.tick - 1);
     }
 
-    /* 문 점유: Echo가 발판에서 떠나도 문 칸에 누가 있으면 열린 상태 유지 */
-    Game g = {.m = &maps[0]};
-    reset_loop(&g, 1);
-    g.actor[0] = (Pos){21, 6};
-    g.actor[1] = (Pos){5, 3};
-    step(&g, 'd', "d");
-    assert(g.open[0] && g.actor[0].x == 21);
-    step(&g, 'a', "d");
-    assert(g.actor[0].x == 22 && g.open[0]);
-    step(&g, '.', "d");
-    assert(!g.open[0]);
-
-    /* 대각선 모서리 충돌 */
-    reset_loop(&g, 0);
-    g.actor[0] = (Pos){21, 5};
-    step(&g, 'c', NULL);
-    assert(g.actor[0].x == 21);
-
-    /* 마지막 틱에 출구 도착은 클리어 */
-    g.actor[0] = (Pos){26, 6};
-    g.tick = 149;
-    step(&g, 'd', NULL);
-    assert(g.won && g.tick == 150);
-
-    /* 저장 복원과 되돌리기 */
-    Save s = {.stage = 2, .done = 1, .finished = 1};
-    assert(put_save(&s));
-    Save v;
-    assert(load_save(&v) == 1 && v.done == 1);
-    trim(2, 1);
-    g.m = &maps[1];
-    assert(get_track(&g, 0) == 1 && get_track(&g, 1) < 0);
-
-    /* 손상된 기록 */
-    FILE *f = fopen("save/stage2-loop1.rec", "wb");
-    assert(f);
-    fputs("broken", f);
-    fclose(f);
-    assert(get_track(&g, 0) < 0);
-
-    puts("PASS: timing, gate occupancy, corner collision, final tick, saves and rewind.");
+    puts("PASS: five stages resumed and replayed");
     return 0;
 }

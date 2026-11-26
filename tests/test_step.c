@@ -1,4 +1,5 @@
 #include "sim.h"
+#include "map.h"
 #include "app.h"
 #include "session.h"
 
@@ -132,8 +133,38 @@ static void test_replay(void)
     expect_pos(app.g.actor[0], 3, 2);
 }
 
+static void test_first_stage(void)
+{
+    /* 문 점유: Echo가 발판에서 떠나도 문 칸에 누가 있으면 열린 상태 유지 */
+    Map map;
+    assert(read_map(&map, 1));
+    Game g = {.m = &map};
+    reset_loop(&g, 1);
+    g.actor[0] = (Pos){21, 6};
+    g.actor[1] = (Pos){5, 3};
+    step(&g, 'd', "d");
+    assert(g.open[0] && g.actor[0].x == 21);
+    step(&g, 'a', "d");
+    assert(g.actor[0].x == 22 && g.open[0]);
+    step(&g, '.', "d");
+    assert(!g.open[0]);
+
+    /* 대각선 모서리 충돌 */
+    reset_loop(&g, 0);
+    g.actor[0] = (Pos){21, 5};
+    step(&g, 'c', NULL);
+    assert(g.actor[0].x == 21);
+
+    /* 마지막 틱에 출구 도착은 클리어 */
+    g.actor[0] = (Pos){26, 6};
+    g.tick = 149;
+    step(&g, 'd', NULL);
+    assert(g.won && g.tick == 150);
+}
+
 int main(void)
 {
+    test_first_stage();
     test_collision();
     test_gate();
     test_finished_tick();
