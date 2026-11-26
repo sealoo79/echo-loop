@@ -19,6 +19,10 @@ int app_boot(void)
             return 0;
 
     app.storage_ok = store_init();
+    /* 다른 게임이 켜져 있으면 저장 파일은 읽기만 한다. */
+    int busy = app.storage_ok && !store_lock();
+    if (busy)
+        app.storage_ok = 0;
     int saved = load_save(&app.save);
     app.exists = saved == 1;
     app.screen = saved < 0 ? BAD : HOME;
@@ -26,6 +30,8 @@ int app_boot(void)
     /* 시작 메뉴 뒤에도 맵을 그릴 수 있도록 1번 맵의 시작 상태를 둔다. */
     app.g = (Game){.m = &app.maps[0]};
     reset_loop(&app.g, 0);
+    if (busy)
+        app_message("ANOTHER ECHO LOOP IS RUNNING - SAVE DISABLED", app.screen);
     session_timing();
     return 1;
 }

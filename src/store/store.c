@@ -5,9 +5,15 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* 저장 폴더 잠금. 잠금은 프로세스 단위라 잡은 프로세스를 함께 기억한다. */
+static int lock_fd = -1;
+static pid_t lock_owner;
+static int locked_out;      /* 다른 게임이 잠금을 가지고 있어 쓰지 않는다 */
 
 static uint32_t checksum(const void *v, size_t n)
 {
@@ -74,6 +80,7 @@ static int write_blob(const char *path, const void *data, size_t n)
     static unsigned int serial;
     char tmp[160];
     int fd = -1;
+    if (locked_out) return 0;
     for (int attempt = 0; attempt < 1000; attempt++) {
         snprintf(tmp, sizeof tmp, "%s.tmp.%ld.%u", path, (long)getpid(), serial++);
         fd = open_file(tmp, O_WRONLY | O_CREAT | O_EXCL);
@@ -117,9 +124,47 @@ static int read_blob(const char *path, void *data, size_t n)
     return ok ? 1 : -1;
 }
 
+void store_unlock(void)
+{
+    /* close 하면 커널이 잠금을 푼다. 실패해도 같은 번호를 다시 닫지 않는다. */
+    if (lock_fd >= 0 && close(lock_fd) < 0) perror("save/lock");
+    lock_fd = -1;
+    locked_out = 0;
+}
+
+int store_lock(void)
+{
+    static int registered;
+    /* 같은 파일을 다시 열었다 닫으면 잠금이 풀리므로 새로 열지 않는다. */
+    if (lock_fd >= 0 && lock_owner == getpid()) return 1;
+    store_unlock();     /* fork로 물려받은 디스크립터는 이 프로세스의 잠금이 아니다 */
+
+    int fd = open_file("save/lock", O_RDWR | O_CREAT);
+    if (fd < 0) {
+        perror("save/lock");
+        return 1;
+    }
+    struct flock region = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    int result = fcntl(fd, F_SETFD, FD_CLOEXEC);
+    if (result == 0)
+        do { result = fcntl(fd, F_SETLK, &region); } while (result < 0 && errno == EINTR);
+    if (result == 0) {
+        lock_fd = fd;
+        lock_owner = getpid();
+        if (!registered && atexit(store_unlock) == 0) registered = 1;
+        return 1;
+    }
+    locked_out = errno == EACCES || errno == EAGAIN;
+    /* 잠금을 지원하지 않는 파일 시스템에서는 지금처럼 저장한다. */
+    if (!locked_out) perror("save/lock");
+    if (close(fd) < 0) perror("save/lock");
+    return !locked_out;
+}
+
 int store_init(void)
 {
     int result;
+    if (locked_out) return 0;
     do { result = mkdir("save", 0700); } while (result < 0 && errno == EINTR);
     if (result == 0) return 1;
     if (errno != EEXIST) return 0;
@@ -151,6 +196,7 @@ int put_save(const Save *s)
 void backup_save(void)
 {
     char path[100];
+    if (locked_out) return;
     for (int i = 1; i < 100000; i++) {
         snprintf(path, sizeof path, "save/session.corrupt.%d", i);
         int result;
@@ -256,6 +302,7 @@ int get_replay(Game *g, Track *t)
 void trim(int id, int from)
 {
     char p[80];
+    if (locked_out) return;
     for (int r = from; r < ROUNDS; r++) {
         path_for(p, id, r);
         if (!remove_file(p)) return;

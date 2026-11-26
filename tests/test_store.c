@@ -5,6 +5,7 @@
 #include "app.h"
 #include "session.h"
 #include "sim.h"
+#include "echo.h"
 
 #include <assert.h>
 #include <dirent.h>
@@ -66,6 +67,137 @@ static void test_trim_and_damaged_track(void)
     fputs("broken", f);
     fclose(f);
     assert(get_track(&g, 0) < 0);
+}
+
+/* 자식 프로세스에서 확인하고, 모두 맞으면 종료 코드 0 */
+static void in_child(int (*check)(void))
+{
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0)
+        _exit(check() ? 0 : 1);
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static int locked_by_parent(void)
+{
+    Save s = {.stage = 1, .current = 9};
+    return !store_lock() && !store_init() && !put_save(&s);
+}
+
+/* Echo 자식처럼 물려받은 디스크립터를 모두 닫는다. */
+static int close_inherited(void)
+{
+    for (int fd = 3; fd < 64; fd++)
+        close(fd);
+    return 1;
+}
+
+/* 잠금을 잡은 채 부모의 신호를 기다리는 자식. 두 번째 게임의 상대 역할 */
+static pid_t hold_lock(int *release)
+{
+    int ready[2], stop[2];
+    assert(pipe(ready) == 0 && pipe(stop) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        close(ready[0]);
+        close(stop[1]);
+        char c = (char)store_lock();
+        if (write(ready[1], &c, 1) != 1 || read(stop[0], &c, 1) < 0)
+            _exit(1);
+        _exit(0);
+    }
+    char locked = 0;
+    assert(close(ready[1]) == 0 && close(stop[0]) == 0);
+    assert(read(ready[0], &locked, 1) == 1 && locked == 1 && close(ready[0]) == 0);
+    *release = stop[1];
+    return child;
+}
+
+static size_t file_bytes(const char *path, unsigned char *data, size_t max)
+{
+    int fd = open(path, O_RDONLY);
+    assert(fd >= 0);
+    ssize_t n = read(fd, data, max);
+    assert(n > 0 && (size_t)n < max && close(fd) == 0);
+    return (size_t)n;
+}
+
+static void test_lock_between_processes(void)
+{
+    assert(store_lock() && store_lock());
+    in_child(locked_by_parent);
+    /* 자식이 물려받은 디스크립터를 닫아도 부모의 잠금은 남는다. */
+    in_child(close_inherited);
+    in_child(locked_by_parent);
+
+    /* 실제 Echo 자식이 떠 있어도 잠금은 부모에게만 있다. */
+    Map m = {.name = "Echo", .id = 1, .limit = 10, .max = 5};
+    Game g = recorded(&m);
+    g.round = 2;
+    EchoPool pool = {0};
+    Action actions[ROUNDS - 1];
+    echo_start(&pool, &g);
+    echo_actions(&pool, &g, actions);
+    in_child(locked_by_parent);
+    echo_stop(&pool);
+    in_child(locked_by_parent);
+    store_unlock();
+}
+
+/* 다른 게임이 켜져 있으면 읽기만 되고 저장 파일은 그대로다. */
+static void test_blocked_game(void)
+{
+    Map m = {.name = "Locked", .id = 3, .hash = 7, .limit = 10, .max = 5};
+    Game g = recorded(&m);
+    Save s = {.stage = 3, .done = 2, .finished = 2, .current = 1}, loaded = {0};
+    assert(put_save(&s) && put_replay(&g));
+    unsigned char session[256], again[256];
+    size_t size = file_bytes("save/session", session, sizeof session);
+    struct stat replay, track, st;
+    assert(stat("save/stage3.replay", &replay) == 0);
+    assert(stat("save/stage3-loop3.rec", &track) == 0);
+
+    int release;
+    pid_t other = hold_lock(&release);
+    assert(!store_lock() && !store_init());
+    assert(load_save(&loaded) == 1 && loaded.done == 2);
+    Game copy = {.m = &m};
+    assert(get_track(&copy, 0) == 1);
+
+    s.current = 8;
+    assert(!put_save(&s) && !put_track(&g, 4) && !put_replay(&g));
+    trim(3, 0);
+    backup_save();
+
+    /* 새 게임과 되돌리기도 파일을 바꾸지 않는다. */
+    memset(&app, 0, sizeof app);
+    app.maps[0] = m;
+    app.maps[0].id = 1;
+    app.maps[2] = m;
+    session_start_new();
+    assert(!app.storage_ok && app.screen == READY);
+    app.g = (Game){.m = &app.maps[2]};
+    app.save = s;
+    session_rewind_to(0);
+    assert(!app.storage_ok && app.screen == PLAY);
+
+    assert(file_bytes("save/session", again, sizeof again) == size);
+    assert(memcmp(session, again, size) == 0);
+    assert(stat("save/stage3.replay", &st) == 0 && st.st_ino == replay.st_ino);
+    assert(stat("save/stage3-loop3.rec", &st) == 0 && st.st_ino == track.st_ino);
+    assert(stat("save/stage3-loop5.rec", &st) < 0 && errno == ENOENT);
+    assert(stat("save/session.corrupt.3", &st) < 0 && errno == ENOENT);
+
+    /* 상대가 강제 종료되면 커널이 잠금을 풀어 다시 저장할 수 있다. */
+    int status;
+    assert(kill(other, SIGKILL) == 0 && waitpid(other, &status, 0) == other);
+    assert(WIFSIGNALED(status) && close(release) == 0);
+    assert(store_lock() && store_init() && put_save(&s));
+    assert(load_save(&loaded) == 1 && loaded.current == 8);
+    store_unlock();
 }
 
 int main(void)
@@ -178,6 +310,8 @@ int main(void)
     assert(get_track(&copy, 0) == 1);
     assert(rmdir("save/session") == 0);
     test_trim_and_damaged_track();
+    test_lock_between_processes();
+    test_blocked_game();
     DIR *dir = opendir("save");
     assert(dir);
     struct dirent *entry;
