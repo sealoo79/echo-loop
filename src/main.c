@@ -2,9 +2,7 @@
 #include "app.h"
 #include "clock.h"
 #include "input.h"
-#include "map.h"
 #include "session.h"
-#include "store.h"
 #include "term.h"
 
 #include <curses.h>
@@ -21,14 +19,8 @@ int main(int argc, char **argv)
     }
     session_set_no_fork(argc == 2);
     setlocale(LC_ALL, "");
-    for (int i = 0; i < LEVELS; i++)
-        if (!read_map(&app.maps[i], i + 1))
-            return 1;
-
-    app.storage_ok = store_init();
-    int saved = load_save(&app.save);
-    app.exists = saved == 1;
-    app.screen = saved < 0 ? BAD : HOME;
+    if (!app_boot())
+        return 1;
 
     if (!isatty(0) || !isatty(1)) {
         fprintf(stderr, "Run Echo Loop in a terminal.\n");
@@ -37,7 +29,7 @@ int main(int argc, char **argv)
 
     term_init();
     int small = 0;
-    session_timing();
+    app_pause();
 
     while (!app.closed && !term_interrupted()) {
         term_take_resize();
@@ -46,7 +38,7 @@ int main(int argc, char **argv)
         /* 80x24보다 작으면 멈추고, 다시 커지면 기준 시각을 새로 맞춘다 */
         int frozen = !term_size_ok();
         if (small && !frozen)
-            session_timing();
+            app_pause();
         small = frozen;
 
         /* 다음 틱 시각까지만 입력을 기다린다 */
@@ -61,15 +53,12 @@ int main(int argc, char **argv)
         while (!app.closed && (c = getch()) != ERR) {
             if (c == KEY_RESIZE || frozen)
                 continue;
-            app_input(c);
+            app_terminal_key(c);
         }
         if (frozen)
             continue;
 
-        while ((app.screen == PLAY || app.screen == REPLAY) && clock_now_ms() >= app.due) {
-            app.due += TICK_MS;
-            session_tick();
-        }
+        app_advance(clock_now_ms());
     }
 
     session_stop_echoes();

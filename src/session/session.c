@@ -1,8 +1,8 @@
 #include "session.h"
 #include "app.h"
 #include "clock.h"
-#include "input.h"
 #include "echo.h"
+#include "keys.h"
 #include "sim.h"
 #include "store.h"
 
@@ -32,7 +32,7 @@ void session_timing(void)
 {
     app.due = clock_now_ms() + TICK_MS;
     app.pending = '.';
-    input_clear_held();
+    keys_clear();
 }
 
 int session_checkpoint(void)
@@ -140,7 +140,7 @@ void session_tick(void)
         if (replay) {
             player = app.movie.keys[t];
         } else {
-            player = app.pending != '.' ? app.pending : input_held_action();
+            player = app.pending != '.' ? app.pending : keys_action();
             app.g.track[r].keys[t] = player;
             app.g.track[r].n = t + 1;
         }
