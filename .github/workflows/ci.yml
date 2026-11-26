@@ -11,10 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install ncurses
-        run: sudo apt-get update && sudo apt-get install -y libncurses-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libncurses-dev pkg-config valgrind
       - name: Build
         run: make CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"
       - name: Test
         run: make test
       - name: Validate maps
         run: make validate-maps CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"
+      - name: Check storage leaks
+        run: valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect,possible --track-fds=yes --error-exitcode=1 ./tests/bin/test_store
