@@ -5,82 +5,140 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* 파일 앞에 붙이는 FNV-1a 체크섬 */
 static uint32_t checksum(const void *v, size_t n)
 {
     const unsigned char *p = v;
     uint32_t h = 2166136261u;
-    while (n--)
-        h = (h ^ *p++) * 16777619u;
+    while (n--) h = (h ^ *p++) * 16777619u;
     return h;
 }
 
-/* 임시 파일에 쓰고 fsync 후 rename. 저장 중에 꺼져도 이전 파일이 남는다. */
-static int write_blob(const char *path, const void *data, size_t n)
+static int open_file(const char *path, int flags)
 {
-    char tmp[160];
-    snprintf(tmp, sizeof tmp, "%s.XXXXXX", path);
-    int fd = mkstemp(tmp);
-    if (fd < 0)
-        return 0;
-    FILE *f = fdopen(fd, "wb");
-    if (!f) {
-        close(fd);
-        unlink(tmp);
-        return 0;
-    }
-    uint32_t h = checksum(data, n);
-    int ok = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(data, n, 1, f) == 1 &&
-             fflush(f) == 0 && fsync(fd) == 0;
-    if (fclose(f))
-        ok = 0;
-    if (ok && rename(tmp, path) == 0) {
-        int d = open("save", O_RDONLY);
-        if (d >= 0) {
-            fsync(d);
-            close(d);
-        }
-        return 1;
-    }
-    unlink(tmp);
-    return 0;
+    int fd;
+    do { fd = open(path, flags, 0600); } while (fd < 0 && errno == EINTR);
+    return fd;
 }
 
-/* 1 성공, 0 파일 없음, -1 손상 */
+static int sync_file(int fd)
+{
+    int result;
+    do { result = fsync(fd); } while (result < 0 && errno == EINTR);
+    return result == 0;
+}
+
+static int remove_file(const char *path)
+{
+    int result;
+    do { result = unlink(path); } while (result < 0 && errno == EINTR);
+    if (result < 0 && errno != ENOENT) {
+        perror(path);
+        return 0;
+    }
+    return 1;
+}
+
+static int write_all(int fd, const void *data, size_t n)
+{
+    const unsigned char *p = data;
+    while (n) {
+        ssize_t count = write(fd, p, n);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return 0;
+        p += count;
+        n -= (size_t)count;
+    }
+    return 1;
+}
+
+static int read_all(int fd, void *data, size_t n)
+{
+    unsigned char *p = data;
+    while (n) {
+        ssize_t count = read(fd, p, n);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return 0;
+        p += count;
+        n -= (size_t)count;
+    }
+    return 1;
+}
+
+/* 임시 파일의 내용과 디렉터리 변경을 각각 동기화한다. */
+static int write_blob(const char *path, const void *data, size_t n)
+{
+    static unsigned int serial;
+    char tmp[160];
+    int fd = -1;
+    for (int attempt = 0; attempt < 1000; attempt++) {
+        snprintf(tmp, sizeof tmp, "%s.tmp.%ld.%u", path, (long)getpid(), serial++);
+        fd = open_file(tmp, O_WRONLY | O_CREAT | O_EXCL);
+        if (fd >= 0 || errno != EEXIST) break;
+    }
+    if (fd < 0) return 0;
+    uint32_t h = checksum(data, n);
+    int ok = write_all(fd, &h, sizeof h) && write_all(fd, data, n) && sync_file(fd);
+    /* close 실패 시 같은 fd 번호를 재사용해서 닫지 않는다. */
+    if (close(fd) < 0) ok = 0;
+    if (ok) {
+        int result;
+        do { result = rename(tmp, path); } while (result < 0 && errno == EINTR);
+        ok = result == 0;
+    }
+    if (!ok) {
+        if (!remove_file(tmp)) return 0;
+        return 0;
+    }
+    int dir = open_file("save", O_RDONLY);
+    if (dir < 0) return 0;
+    ok = sync_file(dir);
+    if (close(dir) < 0) ok = 0;
+    return ok;
+}
+
+/* 1 성공, 0 파일 없음, -1 손상 또는 입출력 오류. */
 static int read_blob(const char *path, void *data, size_t n)
 {
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        return errno == ENOENT ? 0 : -1;
+    int fd = open_file(path, O_RDONLY);
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
     uint32_t h;
-    int ok = fread(&h, sizeof h, 1, f) == 1 && fread(data, n, 1, f) == 1 &&
-             fgetc(f) == EOF && h == checksum(data, n);
-    fclose(f);
+    int ok = read_all(fd, &h, sizeof h) && read_all(fd, data, n);
+    if (ok) {
+        unsigned char extra;
+        ssize_t count;
+        do { count = read(fd, &extra, 1); } while (count < 0 && errno == EINTR);
+        ok = count == 0 && h == checksum(data, n);
+    }
+    if (close(fd) < 0) ok = 0;
     return ok ? 1 : -1;
 }
 
 int store_init(void)
 {
-    return mkdir("save", 0700) == 0 || errno == EEXIST;
+    int result;
+    do { result = mkdir("save", 0700); } while (result < 0 && errno == EINTR);
+    if (result == 0) return 1;
+    if (errno != EEXIST) return 0;
+    struct stat st;
+    do { result = stat("save", &st); } while (result < 0 && errno == EINTR);
+    return result == 0 && S_ISDIR(st.st_mode);
 }
 
 int load_save(Save *s)
 {
-    int v = read_blob("save/session", s, sizeof *s);
-    if (v != 1)
-        return v;
-    if (s->stage < 1 || s->stage > 5 || s->done < 0 || s->done > 5 ||
-        s->finished < 0 || s->finished > 5 || s->current < 0 ||
-        s->stage > s->finished + 1)
-        return -1;
-    for (int i = 0; i < 5; i++)
-        if (s->rewinds[i] < 0)
-            return -1;
+    Save loaded;
+    int v = read_blob("save/session", &loaded, sizeof loaded);
+    if (v != 1) return v;
+    if (loaded.stage < 1 || loaded.stage > LEVELS || loaded.done < 0 || loaded.done > ROUNDS ||
+        loaded.finished < 0 || loaded.finished > LEVELS || loaded.current < 0 ||
+        loaded.stage > loaded.finished + 1) return -1;
+    for (int i = 0; i < LEVELS; i++)
+        if (loaded.rewinds[i] < 0) return -1;
+    *s = loaded;
     return 1;
 }
 
@@ -89,17 +147,23 @@ int put_save(const Save *s)
     return write_blob("save/session", s, sizeof *s);
 }
 
-/* 손상된 저장 파일은 지우지 않고 session.corrupt.N 으로 보관 */
+/* link의 EEXIST로 기존 백업을 보호하고, 보관 성공 뒤 원본을 지운다. */
 void backup_save(void)
 {
-    char p[100];
+    char path[100];
     for (int i = 1; i < 100000; i++) {
-        snprintf(p, sizeof p, "save/session.corrupt.%d", i);
-        if (access(p, F_OK) != 0) {
-            rename("save/session", p);
+        snprintf(path, sizeof path, "save/session.corrupt.%d", i);
+        int result;
+        do { result = link("save/session", path); } while (result < 0 && errno == EINTR);
+        if (result == 0) {
+            if (!remove_file("save/session")) return;
             return;
         }
+        if (errno == EEXIST) continue;
+        if (errno != ENOENT) perror("save/session");
+        return;
     }
+    fprintf(stderr, "save/session: 백업 파일 번호를 모두 사용함\n");
 }
 
 typedef struct {
@@ -194,6 +258,6 @@ void trim(int id, int from)
     char p[80];
     for (int r = from; r < ROUNDS; r++) {
         path_for(p, id, r);
-        unlink(p);
+        if (!remove_file(p)) return;
     }
 }
