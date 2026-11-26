@@ -1,0 +1,126 @@
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include "game.h"
+#include "map.h"
+#include "render.h"
+#include "sim.h"
+
+#include <assert.h>
+#include <curses.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/* 실제 스테이지 맵과 상관없이 쓰는 테스트용 맵 (발판 2개 → 문 A) */
+static const char *fixture =
+    "Fixture 150 3 2\n"
+    "1 A\n"
+    "1 A\n"
+    "############\n"
+    "#@..a..A..!#\n"
+    "#...b..#...#\n"
+    "############\n";
+
+static void use_fixture_map(void)
+{
+    char dir[] = "/tmp/echo-loop-render-XXXXXX";
+    assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("maps", 0700) == 0);
+    FILE *f = fopen("maps/9.map", "w");
+    assert(f);
+    fputs(fixture, f);
+    fclose(f);
+}
+
+/*
+ * 실제 터미널 없이 curses 화면 버퍼에 그린 뒤 다시 읽어서 확인한다.
+ * 출력은 /dev/null 로 보내므로 화면에는 아무것도 나오지 않는다.
+ */
+static char rows[24][81];
+
+static void capture(void)
+{
+    for (int y = 0; y < 24; y++) {
+        for (int x = 0; x < 80; x++) {
+            chtype ch = mvinch(y, x) & A_CHARTEXT;
+            rows[y][x] = ch >= 32 && ch < 127 ? (char)ch : '?';
+        }
+        rows[y][80] = 0;
+    }
+}
+
+static int screen_has(const char *s)
+{
+    for (int y = 0; y < 24; y++)
+        if (strstr(rows[y], s))
+            return 1;
+    return 0;
+}
+
+static int pair_at(Pos p, const Map *m)
+{
+    int y0 = 3 + (18 - m->h) / 2, x0 = 20 + (60 - m->w) / 2;
+    return PAIR_NUMBER(mvinch(y0 + p.y, x0 + p.x) & A_COLOR);
+}
+
+int main(void)
+{
+    setenv("TERM", "xterm-256color", 1);
+    FILE *out = fopen("/dev/null", "w");
+    FILE *in = fopen("/dev/null", "r");
+    assert(out && in);
+    SCREEN *scr = newterm(NULL, out, in);
+    assert(scr);
+    resizeterm(24, 80);
+    if (has_colors())
+        start_color();
+
+    /* 최대 3회차 맵의 3회차: Echo 2개 + 지금의 플레이어 */
+    use_fixture_map();
+    Map m;
+    assert(read_map(&m, 9));
+    Game g = {.m = &m};
+    reset_loop(&g, 2);
+    g.actor[0] = m.plate[0];                          /* 1회차 Echo는 발판 a 위 */
+    g.actor[1] = (Pos){m.start.x + 1, m.start.y};     /* 2회차 Echo */
+    g.actor[2] = (Pos){m.start.x, m.start.y + 1};     /* 지금의 플레이어 */
+    for (int i = 0; i < 2; i++)
+        g.track[i].keys[0] = '.';
+    step(&g, '.');
+
+    erase();
+    draw_field(&g, "LIVE", 1);
+    capture();
+
+    assert(screen_has("STAGE 09"));
+    assert(screen_has("LOOP 3/3"));
+    assert(screen_has("TIME 14.9s"));
+    assert(screen_has("REWIND 1"));
+    assert(screen_has(" a  ON   > A"));     /* Echo가 밟은 발판 */
+    assert(screen_has(" b  OFF  > A"));
+    assert(screen_has(" A  CLOSED"));       /* 발판 b가 비어 있어 문은 닫힘 */
+    assert(screen_has("PLAYER"));
+    assert(screen_has("MOVE WASD/QEZC   START ENTER   REWIND T   QUIT ESC"));
+
+    /* Echo 1·2와 플레이어 색이 모두 다름 */
+    int c0 = pair_at(g.actor[0], &m), c1 = pair_at(g.actor[1], &m), cp = pair_at(g.actor[2], &m);
+    assert(c0 != c1 && c0 != cp && c1 != cp);
+
+    /* 발판 두 개를 모두 밟으면 문이 열림 */
+    g.actor[1] = m.plate[1];
+    g.track[0].keys[1] = '.';
+    g.track[1].keys[1] = '.';
+    step(&g, '.');
+    erase();
+    draw_field(&g, "LIVE", 1);
+    capture();
+    assert(screen_has(" A  OPEN"));
+
+    endwin();
+    delscreen(scr);
+    fclose(out);
+    fclose(in);
+    puts("PASS: status bar, plates, gates, legend, echo colors.");
+    return 0;
+}
