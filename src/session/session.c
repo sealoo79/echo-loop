@@ -106,13 +106,23 @@ void session_replay_stage(void)
 void session_tick(void)
 {
     int replay = app.screen == REPLAY;
-    char key;
-    if (replay)
-        key = app.movie.keys[app.g.tick];
-    else
-        key = app.pending != '.' ? app.pending : input_held_action();
+    int t = app.g.tick, r = app.g.round;
+    if (!app.g.won && t < app.g.m->limit) {
+        Action echo[ROUNDS - 1];
+        for (int i = 0; i < r; i++)
+            echo[i] = app.g.track[i].keys[t];
+
+        Action player;
+        if (replay) {
+            player = app.movie.keys[t];
+        } else {
+            player = app.pending != '.' ? app.pending : input_held_action();
+            app.g.track[r].keys[t] = player;
+            app.g.track[r].n = t + 1;
+        }
+        step(&app.g, player, echo);
+    }
     app.pending = '.';
-    step(&app.g, key);
 
     if (replay) {
         if (app.g.won || app.g.tick >= app.movie.n)
