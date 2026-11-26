@@ -6,87 +6,133 @@
 #include <string.h>
 #include <wchar.h>
 
+/* 색 번호 (src/core/term.c 의 init_pair 순서) */
+enum {
+    C_CYAN = 1, C_WHITE, C_MAGENTA, C_BLUE, C_RED, C_GREEN, C_YELLOW, C_WALL
+};
+
+/* Echo 색: 1회차 청록, 2회차 자홍, 3회차 파랑, 4회차 빨강 */
+static const int echo_color[ROUNDS - 1] = {C_CYAN, C_MAGENTA, C_BLUE, C_RED};
+
 /* 터미널에서 1칸으로 그릴 수 있으면 기호, 아니면 대체 문자 */
 static const char *glyph(wchar_t wc, const char *symbol, const char *fallback)
 {
     return wcwidth(wc) == 1 ? symbol : fallback;
 }
 
-void draw_field(const Game *g, const char *hint, int rw)
+static int plate_on(const Game *g, int j)
+{
+    return g->charge[j] >= g->m->required[j];
+}
+
+/* 상단 2줄: 스테이지, 회차, 남은 시간, 되돌리기 횟수 */
+static void draw_status(const Game *g, int oy, int ox, int rewinds)
+{
+    const Map *m = g->m;
+    attrset(COLOR_PAIR(C_CYAN) | A_BOLD);
+    mvprintw(oy, ox, "ECHO LOOP     STAGE %02d  LV %d  %s", m->id, m->id, m->name);
+    attrset(COLOR_PAIR(C_CYAN));
+    mvprintw(oy + 1, ox, "LOOP %d/%d     TIME %04.1fs     REWIND %d",
+             g->round + 1, m->max, (m->limit - g->tick) / 10.0, rewinds);
+    mvhline(oy + 2, ox, ACS_HLINE, 80);
+}
+
+/* 왼쪽 패널: 발판마다 ON/OFF와 연결된 문, 그 아래 문마다 OPEN/CLOSED */
+static void draw_panel(const Game *g, int oy, int ox)
+{
+    const Map *m = g->m;
+    int used[PLATES] = {0};
+
+    attrset(COLOR_PAIR(C_CYAN) | A_BOLD);
+    mvaddstr(oy + 4, ox, "PLATES");
+    for (int j = 0; j < m->np; j++) {
+        int on = plate_on(g, j);
+        attrset(COLOR_PAIR(on ? C_GREEN : C_WHITE) | (on ? A_BOLD : 0));
+        mvprintw(oy + 5 + j, ox, " %c  %-3s  > %c", 'a' + j, on ? "ON" : "OFF", 'A' + m->gate[j]);
+        used[m->gate[j]] = 1;
+    }
+
+    int row = oy + 6 + m->np;
+    attrset(COLOR_PAIR(C_CYAN) | A_BOLD);
+    mvaddstr(row++, ox, "GATES");
+    for (int d = 0; d < PLATES; d++) {
+        if (!used[d])
+            continue;
+        attrset(COLOR_PAIR(g->open[d] ? C_GREEN : C_RED) | A_BOLD);
+        mvprintw(row++, ox, " %c  %s", 'A' + d, g->open[d] ? "OPEN" : "CLOSED");
+    }
+}
+
+/* 맵 한 칸의 기호와 색 */
+static void draw_tile(const Game *g, int x, int y, int sy, int sx)
+{
+    char c = g->m->tile[y][x];
+    const char *sym = ".";
+    int color = C_WHITE, extra = A_DIM;
+
+    if (c == '#') {
+        sym = glyph(L'░', "░", "#");
+        color = C_WALL;
+        extra = 0;
+    } else if (c == '!') {
+        sym = glyph(L'⚑', "⚑", "G");
+        color = C_GREEN;
+        extra = A_BOLD;
+    } else if (c >= 'A' && c < 'A' + PLATES) {
+        int open = g->open[c - 'A'];
+        sym = open ? glyph(L'☐', "☐", "/") : glyph(L'☒', "☒", "X");
+        color = open ? C_GREEN : C_RED;
+        extra = A_BOLD;
+    } else if (c >= 'a' && c < 'a' + PLATES) {
+        int j = c - 'a';
+        if (!g->charge[j])
+            sym = glyph(L'◌', "◌", "o");
+        else if (plate_on(g, j))
+            sym = glyph(L'◉', "◉", "O");
+        else
+            sym = glyph(L'◍', "◍", "*");
+        color = g->charge[j] ? C_GREEN : C_WHITE;
+        extra = A_BOLD;
+    }
+
+    /* 회차 순으로 덮어써서 지금의 플레이어가 가장 위, 그다음 최근 Echo */
+    for (int i = 0; i <= g->round; i++) {
+        if (g->actor[i].x == x && g->actor[i].y == y) {
+            if (i == g->round) {
+                sym = glyph(L'☻', "☻", "@");
+                color = C_WHITE;
+            } else {
+                sym = glyph(L'⬦', "⬦", "e");
+                color = echo_color[i];
+            }
+            extra = A_BOLD;
+        }
+    }
+    attrset(COLOR_PAIR(color) | extra);
+    mvaddstr(sy, sx, sym);
+}
+
+void draw_field(const Game *g, const char *hint, int rewinds)
 {
     int oy = (LINES - 24) / 2, ox = (COLS - 80) / 2;
     const Map *m = g->m;
 
-    attron(COLOR_PAIR(1) | A_BOLD);
-    mvprintw(oy, ox, "ECHO LOOP   /   STAGE %02d   %s", m->id, m->name);
-    attroff(A_BOLD);
-    mvprintw(oy + 1, ox, "LOOP %d/%d     TIME %04.1fs     REWINDS %d",
-             g->round + 1, m->max, (m->limit - g->tick) / 10.0, rw);
-    mvhline(oy + 2, ox, ACS_HLINE, 80);
+    draw_status(g, oy, ox, rewinds);
+    draw_panel(g, oy, ox);
 
+    /* 맵은 오른쪽 60칸 영역 가운데 */
     int y0 = oy + 3 + (18 - m->h) / 2, x0 = ox + 20 + (60 - m->w) / 2;
-    for (int y = 0; y < m->h; y++) {
-        for (int x = 0; x < m->w; x++) {
-            char c = m->tile[y][x];
-            const char *sym = ".";
-            int color = 1, extra = A_DIM;
+    for (int y = 0; y < m->h; y++)
+        for (int x = 0; x < m->w; x++)
+            draw_tile(g, x, y, y0 + y, x0 + x);
 
-            if (c == '#') {
-                sym = glyph(L'░', "░", "#");
-                color = 8;
-                extra = 0;
-            } else if (c == '!') {
-                sym = glyph(L'⚑', "⚑", "G");
-                color = 6;
-                extra = A_BOLD;
-            } else if (c >= 'A' && c < 'A' + PLATES) {
-                int open = g->open[c - 'A'];
-                sym = open ? glyph(L'☐', "☐", "/") : glyph(L'☒', "☒", "X");
-                color = open ? 6 : 5;
-                extra = A_BOLD;
-            } else if (c >= 'a' && c < 'a' + PLATES) {
-                int j = c - 'a';
-                if (!g->charge[j])
-                    sym = glyph(L'◌', "◌", "o");
-                else if (g->charge[j] >= m->required[j])
-                    sym = glyph(L'◉', "◉", "O");
-                else
-                    sym = glyph(L'◍', "◍", "*");
-                color = g->charge[j] ? 6 : 7;
-                extra = A_BOLD;
-            }
-
-            /* 회차 순으로 그려서 지금의 플레이어가 가장 위에 보이게 */
-            for (int i = 0; i <= g->round; i++) {
-                if (g->actor[i].x == x && g->actor[i].y == y) {
-                    static const int echo_color[] = {1, 3, 4, 5};
-                    sym = i == g->round ? glyph(L'☻', "☻", "@") : glyph(L'⬦', "⬦", "e");
-                    color = i == g->round ? 2 : echo_color[i];
-                    extra = A_BOLD;
-                }
-            }
-            attrset(COLOR_PAIR(color) | extra);
-            mvaddstr(y0 + y, x0 + x, sym);
-        }
-    }
-
-    attrset(COLOR_PAIR(1) | A_BOLD);
-    mvaddstr(oy + 5, ox, "CIRCUIT");
-    attrset(COLOR_PAIR(2));
-    for (int j = 0; j < m->np; j++) {
-        mvprintw(oy + 7 + j * 2, ox, "PLATE %c  [%s]", 'A' + j,
-                 g->charge[j] >= m->required[j] ? "ON " : "OFF");
-        mvprintw(oy + 8 + j * 2, ox, "  %.1f / %.1fs", g->charge[j] / 10., m->required[j] / 10.);
-    }
-    mvprintw(oy + 16, ox, "GATE A  %s", g->open[0] ? "OPEN" : "CLOSED");
-
-    attrset(COLOR_PAIR(1));
+    attrset(COLOR_PAIR(C_CYAN));
     mvhline(oy + 20, ox, ACS_HLINE, 80);
-    mvprintw(oy + 21, ox, "%s PLAYER    %s ECHO    %s EXIT    |    Hold every plate to open gate A",
+    mvprintw(oy + 21, ox, "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
              glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"));
-    attrset(COLOR_PAIR(2));
-    mvaddstr(oy + 22, ox, "MOVE WASD/QEZC   REWIND T   QUIT ESC");
-    attrset(COLOR_PAIR(7) | A_BOLD);
+    attrset(COLOR_PAIR(C_WHITE));
+    mvaddstr(oy + 22, ox, "MOVE WASD/QEZC   START ENTER   REWIND T   QUIT ESC");
+    attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
     mvaddnstr(oy + 23, ox, hint, 79);
     attrset(A_NORMAL);
 }
