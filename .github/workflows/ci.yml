@@ -16,3 +16,5 @@ jobs:
         run: make CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"
       - name: Test
         run: make test
+      - name: Validate maps
+        run: make validate-maps CFLAGS="-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror"

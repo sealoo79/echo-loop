@@ -15,7 +15,7 @@ endif
 SRCS := $(wildcard src/*.c src/*/*.c)
 OBJS := $(SRCS:.c=.o)
 LIB_OBJS := $(filter-out src/main.o,$(OBJS))
-HEADERS := $(wildcard include/*.h)
+HEADERS := $(wildcard include/*.h src/map/*.h)
 TESTS := $(patsubst tests/%.c,tests/bin/%,$(wildcard tests/test_*.c))
 
 echoloop: $(OBJS)
@@ -31,8 +31,15 @@ tests/bin/%: tests/%.c $(LIB_OBJS)
 test: $(TESTS)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
 
+tests/bin/validate_maps: tools/validate_maps.c src/map/map.o $(HEADERS)
+	@mkdir -p tests/bin
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ tools/validate_maps.c src/map/map.o
+
+validate-maps: tests/bin/validate_maps
+	./tests/bin/validate_maps
+
 clean:
 	rm -f echoloop $(OBJS)
 	rm -rf tests/bin
 
-.PHONY: test clean
+.PHONY: test clean validate-maps
