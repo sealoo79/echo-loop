@@ -1,0 +1,19 @@
+#ifndef SESSION_H
+#define SESSION_H
+
+/* 다음 틱 시각을 지금부터 다시 맞춘다 */
+void session_timing(void);
+
+/* 진행 상황 저장. 실패하면 이후 저장을 멈추고 0 */
+int session_checkpoint(void);
+
+void session_enter_map(int n);
+void session_start_new(void);
+void session_resume(void);
+void session_rewind_to(int r);
+void session_replay_stage(void);
+
+/* 한 틱 진행 (플레이·리플레이 중) */
+void session_tick(void);
+
+#endif
