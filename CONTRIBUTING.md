@@ -20,6 +20,7 @@ sudo apt install build-essential libncurses-dev valgrind
 | `make clean` | 빌드 결과 삭제 | #1 |
 | `make validate-maps` | `maps/*.map` 전체 검사 | #3 |
 | `make valgrind` | 테스트를 Valgrind로 실행 | #9 |
+| `make verify-solutions` | `maps/solutions` 정답 검증 | #9 |
 | `./echoloop --no-fork` | Echo를 자식 프로세스 없이 실행 (디버깅용) | #6 |
 
 Mac에서 작업해도 PR 올리기 전에 Ubuntu(VM 또는 CI)에서 `make && make test`가 통과해야 합니다.
@@ -35,13 +36,14 @@ Mac에서 작업해도 PR 올리기 전에 Ubuntu(VM 또는 CI)에서 `make && m
 | `src/map/**`, `tools/validate_maps.c`, `tests/test_map.c`, `tests/fixtures/maps/**` | #3 맵 검사 |
 | `src/core/**` | #4 터미널 |
 | `src/store/**`, `tests/test_store.c` | #5 파일 |
-| `src/echo/**`, `src/session/**`, `tests/test_echo.c` | #6 Echo |
-| `src/ui/**`, `src/main.c` | #7 화면 |
+| `src/echo/**`, `src/session/**`, `include/echo.h`, `tests/test_echo.c` | #6 Echo |
+| `src/ui/**`, `src/main.c`, `tests/test_render.c` | #7 화면 |
 | `maps/*.map`, `maps/solutions/**`, `docs/maps.md` | #8 스테이지 |
-| `tests/test_replay.c`, `tests/test_prototype.c`, `tests/fixtures/replay/**`, `.github/workflows/valgrind.yml` | #9 테스트 |
+| `tests/test_replay.c`, `tests/test_prototype.c`, `tests/fixtures/replay/**` | #9 테스트 |
 | `README.md`, `docs/**` (`docs/maps.md` 제외) | #10 통합 |
 
-- `include/*.h`(함수 모양, 구조체)를 바꿔야 하면 #1 담당과 맞춘 뒤 헤더만 고치는 작은 PR을 먼저 올립니다.
+- `include/*.h`(함수 모양, 구조체)를 바꾸면 **헤더, 구현, 모든 호출부를 한 PR에서 함께** 고치고 #1 담당의 리뷰를 받습니다. 헤더만 바꾸는 PR은 빌드가 깨집니다.
+- 이슈 본문에 '함께 수정 가능'으로 적힌 파일은 그 이슈에서 고칠 수 있습니다.
 - 테스트 파일은 파일마다 자기 `main()`을 가집니다. Makefile이 `tests/test_*.c`를 자동으로 찾으므로 새 테스트를 추가해도 Makefile은 고치지 않습니다.
 - 실행 중 생기는 `save/`, 빌드 결과(`echoloop`, `*.o`, `tests/bin/`)는 커밋하지 않습니다.
 
@@ -150,7 +152,7 @@ Relay 150 3 2        ← 이름  제한틱  최대회차  발판수
 - 회차 시작 시 이전 회차 수만큼 `fork()`. 부모가 틱 번호(4바이트)를 보내면 자식이 행동(1바이트)을 돌려줍니다.
 - 부모는 `poll()`로 최대 20ms 기다리고, 응답이 없거나 자식이 끝났으면 기록을 직접 읽어 대신 씁니다(결과는 같음).
 - 회차 종료, 되돌리기, 클리어, 게임 종료, Ctrl-C 때 `kill(SIGTERM)` → `waitpid()`. 100ms 안에 안 끝나면 `SIGKILL`.
-- 자식은 자기 파이프 말고 다른 fd를 닫고, 화면을 건드리지 않고, `_exit()`로 끝냅니다. `SIGINT`는 무시합니다.
+- 자식은 자기 파이프 말고 다른 fd를 닫고, 화면을 건드리지 않고, `_exit()`로 끝냅니다. 부모의 시그널 처리를 물려받으므로 `fork()` 직후 `SIGTERM`은 기본 동작(`SIG_DFL`), `SIGINT`·`SIGWINCH`는 무시로 바꿉니다.
 - 부모는 `SIGPIPE`를 무시하고 `write()` 오류로 처리합니다.
 
 ## 8. 코드 규칙
