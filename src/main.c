@@ -10,10 +10,16 @@
 #include <curses.h>
 #include <locale.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--no-fork") != 0)) {
+        fprintf(stderr, "Usage: %s [--no-fork]\n", argv[0]);
+        return 1;
+    }
+    session_set_no_fork(argc == 2);
     setlocale(LC_ALL, "");
     for (int i = 0; i < LEVELS; i++)
         if (!read_map(&app.maps[i], i + 1))
@@ -66,6 +72,7 @@ int main(void)
         }
     }
 
+    session_stop_echoes();
     term_end();
     return 0;
 }
