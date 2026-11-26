@@ -1,8 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 #include "input.h"
 
+#include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 /*
  * 확장 키보드 프로토콜을 지원하는 터미널은 키 누름·반복·뗌을 따로 보내 준다.
@@ -39,6 +42,17 @@ void input_setup_events(void)
     }
     fputs("\033[>11u", stdout);
     fflush(stdout);
+}
+
+int input_wait(int timeout_ms)
+{
+    struct pollfd p = {.fd = STDIN_FILENO, .events = POLLIN};
+    if (timeout_ms < 0)
+        timeout_ms = 0;
+    int n = poll(&p, 1, timeout_ms);
+    if (n < 0)
+        return errno == EINTR ? -1 : 0;
+    return n > 0;
 }
 
 void input_restore_keyboard(void)
