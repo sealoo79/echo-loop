@@ -38,8 +38,23 @@ tests/bin/validate_maps: tools/validate_maps.c src/map/map.o $(HEADERS)
 validate-maps: tests/bin/validate_maps
 	./tests/bin/validate_maps
 
+tests/bin/verify_solutions: maps/solutions/verify.c src/map/map.o src/sim/step.o $(HEADERS)
+	@mkdir -p tests/bin
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< src/map/map.o src/sim/step.o
+
+verify-solutions: tests/bin/verify_solutions
+	./tests/bin/verify_solutions
+
+valgrind: $(TESTS)
+	@set -e; for t in $(TESTS); do \
+		echo "== valgrind $$t"; \
+		valgrind --leak-check=full --show-leak-kinds=all \
+			--errors-for-leak-kinds=definite,indirect,possible \
+			--track-fds=yes --error-exitcode=1 ./$$t; \
+	done
+
 clean:
 	rm -f echoloop $(OBJS)
 	rm -rf tests/bin
 
-.PHONY: test clean validate-maps
+.PHONY: test clean validate-maps verify-solutions valgrind

@@ -47,6 +47,27 @@ static void restore_app(const Map *m)
     session_resume();
 }
 
+static void test_trim_and_damaged_track(void)
+{
+    /* 저장 복원과 되돌리기 */
+    Map map = {.name = "Rewind", .id = 2, .hash = 42, .limit = 10, .max = 5};
+    Game g = recorded(&map);
+    Save s = {.stage = 2, .done = 1, .finished = 1};
+    assert(put_save(&s));
+    Save v;
+    assert(load_save(&v) == 1 && v.done == 1);
+    trim(2, 1);
+
+    assert(get_track(&g, 0) == 1 && get_track(&g, 1) < 0);
+
+    /* 손상된 기록 */
+    FILE *f = fopen("save/stage2-loop1.rec", "wb");
+    assert(f);
+    fputs("broken", f);
+    fclose(f);
+    assert(get_track(&g, 0) < 0);
+}
+
 int main(void)
 {
     char tmp[] = "/tmp/echo-store-XXXXXX";
@@ -156,6 +177,7 @@ int main(void)
     assert(!app.storage_ok && app.screen == PLAY);
     assert(get_track(&copy, 0) == 1);
     assert(rmdir("save/session") == 0);
+    test_trim_and_damaged_track();
     DIR *dir = opendir("save");
     assert(dir);
     struct dirent *entry;
