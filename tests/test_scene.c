@@ -36,9 +36,6 @@ void gfx_polygon(const double *xy, int n, unsigned color)
 {
     assert(n >= 3 && polygons < 20000);
     colors[polygons++] = color;
-    if (color == 0xe49a88) memcpy(gate_top,xy,sizeof gate_top);
-    if (color == 0x76f5d6 && n == 4 && xy[3] > xy[1] && gate_post_count < 2)
-        memcpy(gate_posts[gate_post_count++],xy,sizeof gate_posts[0]);
     const unsigned actor_colors[] = {0xf1f5f6, 0x59d8d0, 0xd894ed};
     for (int i = 0; i < 3; i++) {
         if (color == actor_colors[i]) {
@@ -46,6 +43,9 @@ void gfx_polygon(const double *xy, int n, unsigned color)
             splash_actor_y[i] = xy[1];
         }
     }
+    if (color == 0xe49a88) memcpy(gate_top,xy,sizeof gate_top);
+    if (color == 0x76f5d6 && n == 4 && xy[3] > xy[1] && gate_post_count < 2)
+        memcpy(gate_posts[gate_post_count++],xy,sizeof gate_posts[0]);
     if (n == 10) {
         assert(star_shapes < 64);
         star_y[star_shapes] = xy[1];
