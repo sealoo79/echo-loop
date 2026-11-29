@@ -76,6 +76,13 @@ static void paint_home(void)
     paint_full(&m);
 }
 
+/* 새 게임 확인: 제목과 테두리는 두고, 시작 메뉴의 목록 자리에 질문 */
+static void paint_replace(void)
+{
+    FullMenu m = {"E C H O   L O O P", {"REPLACE SAVED GAME? (Y/N)"}, 1};
+    paint_full(&m);
+}
+
 /* 시작 메뉴에서 연 종료 확인: 화면 가운데에 흰 글씨(터미널에서는 띄어 쓴 굵은 글자)만 */
 static void paint_quit(void)
 {
@@ -136,9 +143,6 @@ static void paint_menu(void)
         }
         line(10, app.notice);
         line(15, "ENTER CONTINUE");
-        break;
-    case NEWCHECK:
-        line(10, "REPLACE SAVED GAME? (Y/N)");
         break;
     case BAD:
         line(10, "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)");
@@ -234,7 +238,7 @@ void app_paint(void)
         hint = "";      /* 시간 종료 창은 draw_field()가 가운데에 그린다. */
         break;
     case REPLAY:
-        hint = "REPLAY   /   ESC BACK";
+        hint = "";
         break;
     default:
         break;
@@ -245,6 +249,8 @@ void app_paint(void)
                    app.screen == REPLAY ? app.save.rewinds[app.pick - 1] : app.save.current);
     else if (app.screen == HOME)
         paint_home();
+    else if (app.screen == NEWCHECK)
+        paint_replace();
     else if (app_quit_on_home())
         paint_quit();
     else if (app.screen == LOAD)
@@ -254,7 +260,8 @@ void app_paint(void)
 
     if (!app.storage_ok) {
         attrset(COLOR_PAIR(5) | A_BOLD);
-        if (app.screen == HOME || app.screen == LOAD || app_quit_on_home())
+        if (app.screen == HOME || app.screen == NEWCHECK || app.screen == LOAD ||
+            app_quit_on_home())
             center(1, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");
         else
             line(2, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");

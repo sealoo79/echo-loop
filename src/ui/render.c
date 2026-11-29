@@ -267,14 +267,17 @@ void draw_field(const Game *g, const char *hint, int rewinds)
         attrset(COLOR_PAIR(C_CYAN));
         addstr(" NEXT START");
     }
-    attrset(COLOR_PAIR(C_WHITE));
-    /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
-    char keys[128];
-    snprintf(keys, sizeof keys, "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] %s%s",
-             app.screen == REWIND ? "CANCEL" : "STAGES", boxes ? "   [K] BOX" : "");
-    mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
-    attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
-    mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);
+    /* 리플레이 재생에는 하단의 키 설명을 두지 않는다. */
+    if (app.screen != REPLAY) {
+        attrset(COLOR_PAIR(C_WHITE));
+        /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
+        char keys[128];
+        snprintf(keys, sizeof keys, "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] %s%s",
+                 app.screen == REWIND ? "CANCEL" : "STAGES", boxes ? "   [K] BOX" : "");
+        mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
+        attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
+        mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);
+    }
     attrset(A_NORMAL);
     if (app.screen == REWIND)
         draw_rewind(g, oy, ox);

@@ -20,6 +20,7 @@ static int walls_on_list;       /* ELEMENTS 자리에 겹친 벽 꼭짓점 수 *
 static unsigned star_colors[64];    /* 꼭짓점 10개인 도형(별)의 색 */
 static double star_y[64];
 static int star_shapes;
+static int footer_lines;        /* 조작 안내 위의 가로선 */
 static unsigned colors[20000], text_colors[128];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
@@ -34,6 +35,7 @@ void gfx_polygon(const double *xy, int n, unsigned color)
 {
     assert(n >= 3 && polygons < 20000);
     colors[polygons++] = color;
+    footer_lines += n == 4 && xy[0] == 40 && xy[1] == 660;
     const unsigned actor_colors[] = {0xf1f5f6, 0x59d8d0, 0xd894ed};
     for (int i = 0; i < 3; i++) {
         if (color == actor_colors[i]) {
@@ -298,6 +300,7 @@ static int count(unsigned color)
 
 static void paint(const char *name)
 {
+    footer_lines = 0;
     texts = polygons = logos = walls_on_list = star_shapes = 0;
     wall_box[0] = SCENE_W;
     wall_box[1] = SCENE_H;
@@ -404,6 +407,18 @@ int main(void)
     assert(count(0xe49a88) == 2);
     /* Echo 색은 맵의 Echo 하나와 ELEMENTS의 네모 하나 */
     assert(count(0x59d8d0) == 2 && count(0xd894ed) == 2 && count(0xf1f5f6) == 1);
+    assert(footer_lines == 1);
+    /* 리플레이 재생과 완료 화면에는 조작 안내도 그 위의 선도 없다. */
+    app.screen = REPLAY;
+    app.pick = 4;
+    paint("replay");
+    assert(!has("[WASD]") && !has("[ESC]") && !footer_lines);
+    assert(has("STAGE 4") && has("ELEMENTS"));
+    app.screen = NOTICE;
+    snprintf(app.notice, sizeof app.notice, "%s", APP_REPLAY_DONE);
+    paint(NULL);
+    assert(!footer_lines);
+    app.screen = PLAY;
     app.g.actor[0] = app.g.actor[1] = app.g.actor[2];
     paint(NULL);
     assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
@@ -538,6 +553,14 @@ int main(void)
     app.prev = ENDING;
     paint(NULL);
     assert(size_of("QUIT? (Y/N)") < 30 && has("ELEMENTS"));
+    /* 새 게임 확인: 제목과 초록 선은 두고, 메뉴 자리에 메뉴 크기의 흰 질문 */
+    app.screen = NEWCHECK;
+    paint("replace");
+    const char *replace = "REPLACE SAVED GAME? (Y/N)";
+    assert(texts == 2 && has("ECHO LOOP") && !has("NEW GAME") && !has("ELEMENTS"));
+    assert(count(0x76f5d6) == 1);
+    assert(color_of(replace) == 0xeaf5f6 && fabs(size_of(replace) - 30) < 0.5);
+    assert(centered(replace) && top_of(replace) > top_of("ECHO LOOP") + 150);
     /* 리플레이 완료: 큰 제목과 Enter 안내만 */
     app.screen = NOTICE;
     snprintf(app.notice, sizeof app.notice, "%s", APP_REPLAY_DONE);

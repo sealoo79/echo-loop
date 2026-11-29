@@ -187,6 +187,9 @@ int main(void)
     draw_field(&ng, "REPLAY", 1);
     capture();
     assert(!screen_has("NEXT") && rows[by - 1][bx - 1] == '.');
+    /* 리플레이에는 하단의 키 설명이 없다. 범례는 남는다. */
+    assert(!screen_has("[WASD]") && !screen_has("[ESC]") && !screen_has("REPLAY"));
+    assert(screen_has("PLAYER"));
     app.screen = HOME;
     erase();
     draw_field(&g, "LIVE", 1);
