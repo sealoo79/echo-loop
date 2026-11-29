@@ -539,7 +539,21 @@ int main(void)
     }
     app.screen = ENDING;
     paint("ending");
-    assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
+    assert(size_of("CONGRATULATIONS") >= 56 && size_of("Press to [ENTER]") < 30);
+    assert(centered("CONGRATULATIONS") && centered("Press to [ENTER]") && middled());
+    assert(left_of("CONGRATULATIONS") > 280 && right_end("CONGRATULATIONS") < 1000);
+    assert(!has("ECHO LOOP") && !has("ALL STAGES") && !has("TOTAL"));
+    /* 다 깬 뒤의 스테이지 선택에서는 마지막 줄도 CLEAR */
+    {
+        Save keep = app.save;
+        app.save = (Save){.stage = LEVELS, .finished = LEVELS};
+        app.exists = 1;
+        app.screen = LOAD;
+        app.back = HOME;
+        paint(NULL);
+        assert(!color_of("PLAYING") && color_of("CLEAR"));
+        app.save = keep;
+    }
     /* 시작 메뉴에는 부제와 설명 줄이 없다. */
     app.screen = HOME;
     paint(NULL);
@@ -610,10 +624,6 @@ int main(void)
                           fabs(star_y[i] - star_y[0] - row*56) < 20;
             assert(hollow == LEVELS-1-row);
         }
-        app.screen = ENDING;
-        paint(NULL);
-        assert(column("REWINDS ") == LEVELS && column("0") == LEVELS);
-        assert(!has("Threshold") && star_shapes == 25 + 10 && star_count(0x0d1d2a) == 10);
         app.g = keep;
         app.screen = screen;
     }

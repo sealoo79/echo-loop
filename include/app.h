@@ -53,6 +53,9 @@ void app_message(const char *s, enum Screen next);
 #define APP_REPLAY_DONE "REPLAY COMPLETE"
 int app_replay_done(void);
 
+/* n번 스테이지가 진행 중인지(스테이지 선택의 PLAYING). 마지막 스테이지를 깬 직후는 아니다. */
+int app_playing(int n);
+
 /* 시작 메뉴에서 연 종료 확인인지. 이때는 메뉴 자리에 크게 묻는다. */
 int app_quit_on_home(void);
 

@@ -126,10 +126,23 @@ int main(void)
     assert(strstr(rows[find("[3]  ***--", NULL)], "LOCKED"));
     assert(corner(29, 99));
 
-    /* 엔딩의 목록도 별로 */
+    /* 마지막 스테이지를 깨면 큰 축하 문구와 Enter 안내만 */
     paint(ENDING, 24, 80);
-    assert(find("01  *----", NULL) >= 0 && find("05  *****", NULL) >= 0);
-    assert(find("Convergence", NULL) < 0);
+    const char *done = "C O N G R A T U L A T I O N S";
+    assert(find(done, &col) == 10 && col == (80 - (int)strlen(done)) / 2);
+    assert(mvinch(10, col) & A_BOLD);
+    assert(find("Press to [ENTER]", NULL) == 13);
+    assert(find("E C H O", NULL) < 0 && find("ALL STAGES", NULL) < 0);
+    assert(find("REWINDS", NULL) < 0 && find("EXIT", NULL) < 0);
+
+    /* 다 깬 뒤의 스테이지 선택에서 마지막 줄은 PLAYING이 아니라 CLEAR */
+    Save keep = app.save;
+    app.save = (Save){.stage = LEVELS, .finished = LEVELS};
+    app.back = HOME;
+    paint(LOAD, 24, 80);
+    assert(strstr(rows[find("[5]  *****", NULL)], "CLEAR"));
+    assert(find("PLAYING", NULL) < 0);
+    app.save = keep;
 
     /* 시작 메뉴에서 연 종료 확인은 흰 글씨의 질문 하나만 */
     app.prev = HOME;

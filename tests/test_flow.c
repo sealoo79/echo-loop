@@ -308,6 +308,31 @@ static void remove_saves(void)
     assert(closedir(dir) == 0 && rmdir("save") == 0);
 }
 
+/* 마지막 스테이지의 축하 창: Enter는 게임을 끝내지 않고 스테이지 선택으로 간다. */
+static void test_ending(void)
+{
+    app.exists = app.storage_ok = 1;
+    app.save = (Save){.stage = LEVELS, .finished = LEVELS};
+    app.back = REPLAY;
+    app.screen = ENDING;
+    app_input('x');
+    assert(app.screen == ENDING);
+    app_input('\n');
+    assert(app.screen == LOAD && app.back == HOME && !app.closed);
+    /* 다 깬 마지막 스테이지는 진행 중이 아니므로 다시 하기 선택창이 열린다. */
+    assert(!app_playing(LEVELS));
+    app_input('5');
+    assert(app.screen == CHOICE && app.pick == LEVELS);
+    /* 다시 하던 도중이면 진행 중이다. */
+    app.save.done = 1;
+    assert(app_playing(LEVELS) && !app_playing(1));
+    app.save.done = 0;
+    app.save.current = 1;
+    assert(app_playing(LEVELS));
+    app.save = (Save){.stage = 3, .finished = 2};
+    assert(app_playing(3) && !app_playing(2) && !app_playing(4));
+}
+
 int main(void)
 {
     /* 실제 저장 파일을 건드리지 않도록 임시 폴더에서 실행한다. */
@@ -328,6 +353,7 @@ int main(void)
     test_escape_and_resume();
     test_continue();
     test_manual_end();
+    test_ending();
     session_stop_echoes();
 
     remove_saves();
