@@ -16,6 +16,10 @@ void gfx_polygon(const double *xy, int n, unsigned color);
 /* 왼쪽 위 (x, y), 크기 w × h인 사각형 안을 채우는 타원 */
 void gfx_oval(double x, double y, double w, double h, unsigned color);
 
+/* 여러 도형을 한 번에 반투명하게 합성한다. begin/end는 짝을 맞춰 호출한다. */
+void gfx_begin_group(void);
+void gfx_end_group(double opacity);
+
 /* 뒤가 비치는 사각형. opacity는 0(투명)에서 1(불투명) 사이 */
 void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity);
 

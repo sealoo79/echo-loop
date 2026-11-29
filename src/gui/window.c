@@ -49,6 +49,17 @@ void gfx_oval(double x, double y, double w, double h, unsigned color)
     cairo_fill(canvas);
 }
 
+void gfx_begin_group(void)
+{
+    cairo_push_group(canvas);
+}
+
+void gfx_end_group(double opacity)
+{
+    cairo_pop_group_to_source(canvas);
+    cairo_paint_with_alpha(canvas, fmax(0, fmin(1, opacity)));
+}
+
 void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity)
 {
     if (w <= 0 || h <= 0)
