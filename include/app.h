@@ -6,8 +6,11 @@
 
 enum Screen {
     HOME, LOAD, CHOICE, READY, PLAY, REWIND, FAIL, CLEAR,
-    ENDING, QUIT, NEWCHECK, BAD, REPLAY, NOTICE
+    ENDING, QUIT, NEWCHECK, BAD, REPLAY, NOTICE, SPLASH
 };
+
+#define APP_SPLASH_MS 3200
+#define APP_SPLASH_READY_MS 400
 
 /* 게임 전체 상태 (src/game/flow.c 에 하나만 둔다) */
 typedef struct {
@@ -23,6 +26,9 @@ typedef struct {
     char pending;           /* 이번 틱에 들어온 행동 */
     char notice[90];
     int64_t due;            /* 다음 틱 시각(ms) */
+    int64_t splash_started;
+    int splash_elapsed;
+    enum Screen splash_next;
 } App;
 
 extern App app;
@@ -31,6 +37,9 @@ extern App app;
 
 /* 맵과 저장 파일을 읽고 첫 화면을 정한다. 맵을 읽지 못하면 0 */
 int app_boot(void);
+
+/* 초기화 성공 후 시작 연출. 완료되면 원래 첫 화면으로 자동 전환한다. */
+void app_begin_splash(int64_t now_ms);
 
 /* 플레이·리플레이 중이면 now_ms까지 밀린 틱을 진행한다. */
 void app_advance(int64_t now_ms);

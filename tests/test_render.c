@@ -230,6 +230,17 @@ int main(void)
     capture();
     assert(find("15:00", &col) == 0 && col == (80 - 5) / 2);
 
+    app.screen = SPLASH;
+    app.splash_elapsed = APP_SPLASH_MS/2;
+    app_paint();
+    capture();
+    assert(screen_has("STARTING 50%") && screen_has("E C H O   L O O P"));
+    assert(!screen_has("SKIP") && !screen_has("PLATES"));
+    app.splash_elapsed = APP_SPLASH_MS;
+    app_paint();
+    capture();
+    assert(screen_has("READY 100%"));
+
     endwin();
     delscreen(scr);
     fclose(out);

@@ -147,11 +147,47 @@ static void paint_menu(void)
     }
 }
 
+static void paint_splash(void)
+{
+    static const char *logo[] = {
+        "        _________",
+        "       /__/__/ /|",
+        "      /__/__/ / |",
+        "      |  []  | /",
+        "      |______|/",
+        "",
+        "E C H O   L O O P"
+    };
+    int elapsed = app.splash_elapsed;
+    int percent = elapsed >= APP_SPLASH_MS ? 100 : elapsed * 100 / APP_SPLASH_MS;
+    int shown = elapsed < 700 ? elapsed / 100 + 1 : 7;
+    for (int i = 0; i < shown; i++) {
+        attrset(COLOR_PAIR(i % 3 == 0 ? 3 : 1) | A_BOLD);
+        line(5+i,logo[i]);
+    }
+    int oy = (LINES-24)/2, ox = (COLS-40)/2;
+    for (int i = 0; i < 20; i++) {
+        attrset(COLOR_PAIR(i < percent/5 ? 6 : 8));
+        mvaddstr(oy+16,ox+2*i,"# ");
+    }
+    attrset(COLOR_PAIR(2) | A_BOLD);
+    mvaddch(oy+15,ox+39*percent/100,'@');
+    char text[40];
+    snprintf(text,sizeof text,"%s %d%%",percent == 100 ? "READY" : "STARTING",percent);
+    line(19,text);
+    attrset(A_NORMAL);
+}
+
 void app_paint(void)
 {
     erase();
     if (LINES < 24 || COLS < 80) {
         mvaddnstr(0, 0, "RESIZE TERMINAL TO 80x24", COLS);
+        refresh();
+        return;
+    }
+    if (app.screen == SPLASH) {
+        paint_splash();
         refresh();
         return;
     }

@@ -12,6 +12,7 @@
 #include <string.h>
 
 static cairo_t *canvas;
+static cairo_surface_t *logo;
 static volatile sig_atomic_t interrupted;
 static GHashTable *pressed;
 static gboolean focused;
@@ -57,6 +58,23 @@ void gfx_text(double x, double y, double size, unsigned color, const char *s, in
     cairo_move_to(canvas, x, y);
     cairo_show_text(canvas, s);
     cairo_new_path(canvas);
+}
+
+void gfx_logo(double x, double y, double w, double h, double opacity)
+{
+    if (!logo || cairo_surface_status(logo) != CAIRO_STATUS_SUCCESS) {
+        gfx_text(x + w/2 - 120, y + h/2, 36, 0x76f5d6, "ECHO LOOP", 1);
+        return;
+    }
+    int iw = cairo_image_surface_get_width(logo);
+    int ih = cairo_image_surface_get_height(logo);
+    double scale = fmin(w/iw, h/ih);
+    cairo_save(canvas);
+    cairo_translate(canvas, x + (w - iw*scale)/2, y + (h - ih*scale)/2);
+    cairo_scale(canvas, scale, scale);
+    cairo_set_source_surface(canvas, logo, 0, 0);
+    cairo_paint_with_alpha(canvas, fmax(0, fmin(1, opacity)));
+    cairo_restore(canvas);
 }
 
 static gboolean draw(GtkWidget *area, cairo_t *cr, gpointer unused)
@@ -156,10 +174,14 @@ int main(int argc, char **argv)
         fputs("Cannot load stage maps.\n", stderr);
         return 1;
     }
+    logo = cairo_image_surface_create_from_png("assets/echo-loop-logo.png");
+    if (cairo_surface_status(logo) != CAIRO_STATUS_SUCCESS)
+        fputs("Cannot load startup logo; using text title.\n", stderr);
     struct sigaction sa = {.sa_handler = quit_signal};
     if (sigemptyset(&sa.sa_mask) < 0 || sigaction(SIGINT, &sa, NULL) < 0 ||
         sigaction(SIGTERM, &sa, NULL) < 0) {
         perror("sigaction");
+        cairo_surface_destroy(logo);
         return 1;
     }
 
@@ -176,11 +198,13 @@ int main(int argc, char **argv)
     g_signal_connect(window, "focus-in-event", G_CALLBACK(focus_event), NULL);
     g_signal_connect(window, "focus-out-event", G_CALLBACK(focus_event), NULL);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
+    app_begin_splash(clock_now_ms());
     gtk_widget_show_all(window);
     guint timer = g_timeout_add(35, tick, window);
     gtk_main();
     g_source_remove(timer);
     session_stop_echoes();
     g_hash_table_destroy(pressed);
+    cairo_surface_destroy(logo);
     return 0;
 }

@@ -380,8 +380,30 @@ static void full_menu(void)
                                   : "Use a number to choose.   ESC QUIT",0);
 }
 
+static void splash(void)
+{
+    int elapsed = app.splash_elapsed;
+    int percent = elapsed >= APP_SPLASH_MS ? 100 : elapsed * 100 / APP_SPLASH_MS;
+    double reveal = elapsed < 800 ? elapsed / 800.0 : 1;
+    double scale = 0.92 + reveal * 0.08;
+    rect(0,0,SCENE_W,SCENE_H,0x030319);
+    gfx_logo((SCENE_W - 880*scale)/2,36 + (1-reveal)*20,
+             880*scale,496*scale,reveal);
+    /* 칸마다 차는 게이지와 그 위를 이동하는 작은 플레이어 블록 */
+    for (int i = 0; i < 20; i++)
+        rect(440+i*20,572,16,12,i < percent/5 ? MINT : LINE);
+    rect(440 + 390*percent/100.0,552,10,12,INK);
+    char text[40];
+    snprintf(text,sizeof text,"%s %d%%",percent == 100 ? "READY" : "STARTING",percent);
+    full_line(628,20,percent == 100 ? MINT : INK,text,0);
+}
+
 void scene_paint(void)
 {
+    if (app.screen == SPLASH) {
+        splash();
+        return;
+    }
     if (app.screen == HOME || app.screen == LOAD) {
         full_menu();
         if (!app.storage_ok)
