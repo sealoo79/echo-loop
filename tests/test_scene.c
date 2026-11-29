@@ -15,6 +15,8 @@ static int logos;
 static double splash_actor_x[3], splash_actor_y[3];
 static double panel_box[4];     /* 안내창 바탕의 왼쪽, 위, 오른쪽, 아래 */
 static double veil_opacity;     /* 마지막으로 그린 반투명 바탕의 불투명도 */
+static double wall_box[4];      /* 맵 벽이 차지한 왼쪽, 위, 오른쪽, 아래 */
+static int walls_on_list;       /* ELEMENTS 자리에 겹친 벽 꼭짓점 수 */
 static unsigned colors[20000], text_colors[128];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
@@ -41,6 +43,14 @@ void gfx_polygon(const double *xy, int n, unsigned color)
         panel_box[1] = xy[1];
         panel_box[2] = xy[4];
         panel_box[3] = xy[5];
+    }
+    for (int i = 0; color == 0x587487 && i < n; i++) {
+        double x = xy[2*i], y = xy[2*i+1];
+        if (x < wall_box[0]) wall_box[0] = x;
+        if (y < wall_box[1]) wall_box[1] = y;
+        if (x > wall_box[2]) wall_box[2] = x;
+        if (y > wall_box[3]) wall_box[3] = y;
+        walls_on_list += x < 170 && y > 110 && y < 305;
     }
     if (svg) fprintf(svg, "<polygon fill='#%06x' points='", color);
     for (int i = 0; i < n; i++) {
@@ -149,17 +159,17 @@ static int centered(const char *s)
     return 0;
 }
 
-/* 안내창(y 142~508) 안 문구 묶음이 창의 위아래 가운데에 있는지 */
+/* 안내창(y 197~563) 안 문구 묶음이 창의 위아래 가운데에 있는지 */
 static int middled(void)
 {
     double top = SCENE_H, bottom = 0;
     for (int i = 0; i < texts; i++) {
         const double *b = text_boxes[i];
-        if (b[1] < 142 || b[3] > 508) continue;
+        if (b[1] < 197 || b[3] > 563 || b[0] < 280) continue;
         if (b[1] < top) top = b[1];
         if (b[3] > bottom) bottom = b[3];
     }
-    return bottom > top && fabs((top + bottom) / 2 - 325) < 8;
+    return bottom > top && fabs((top + bottom) / 2 - SCENE_H / 2.0) < 8;
 }
 
 /* s가 들어 있는 문구의 오른쪽 끝 */
@@ -201,6 +211,30 @@ static int column(const char *s)
     return n;
 }
 
+/* ELEMENTS는 맵 영역 왼쪽 위에 한 줄씩 세로로 있고, 하단에는 없다. */
+static int elements_column(void)
+{
+    static const char *names[] = {"PLAYER", "ECHO ", "EXIT FLAG", "BOX", "NEXT START"};
+    double title = -1, x = -1, last = 0;
+    int rows = 0;
+    for (int i = 0; i < texts; i++) {
+        if (!strcmp(labels[i], "ELEMENTS")) {
+            title = baselines[i];
+            if (text_boxes[i][0] > 60 || title < 100 || title > 160) return 0;
+            continue;
+        }
+        for (unsigned n = 0; n < sizeof names / sizeof names[0]; n++) {
+            if (strncmp(labels[i], names[n], strlen(names[n]))) continue;
+            if (rows && fabs(text_boxes[i][0] - x) > 0.5) return 0;     /* 같은 열 */
+            if (baselines[i] <= last || baselines[i] > 360) return 0;   /* 아래로 차례대로 */
+            x = text_boxes[i][0];
+            last = baselines[i];
+            rows++;
+        }
+    }
+    return title > 0 && x < 100 && rows >= 3;
+}
+
 static int count(unsigned color)
 {
     int n = 0;
@@ -210,7 +244,10 @@ static int count(unsigned color)
 
 static void paint(const char *name)
 {
-    texts = polygons = logos = 0;
+    texts = polygons = logos = walls_on_list = 0;
+    wall_box[0] = SCENE_W;
+    wall_box[1] = SCENE_H;
+    wall_box[2] = wall_box[3] = 0;
     if (name) {
         char path[128];
         snprintf(path, sizeof path, "tests/bin/scene-%s.svg", name);
@@ -272,6 +309,9 @@ int main(void)
         char name[20];
         snprintf(name, sizeof name, "stage%d", i+1);
         paint(name);
+        /* 맵은 하단 여백까지 크게 그리고, 왼쪽 위 목록과 아래 조작 안내는 가리지 않는다. */
+        assert(wall_box[2] - wall_box[0] >= 1050 && wall_box[3] - wall_box[1] >= 330);
+        assert(wall_box[1] > 105 && wall_box[3] < 655 && walls_on_list == 0);
         /* Echo 목록은 이 스테이지에 나올 수 있는 Echo 수만큼 */
         char echo[20];
         snprintf(echo, sizeof echo, "ECHO %d", app.maps[i].max-1);
@@ -285,7 +325,8 @@ int main(void)
     app.g.actor[1] = app.g.m->plate[1];
     app.g.open[1] = 1;
     paint("three-gates");
-    assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED") && !has("BOX"));
+    /* 하단의 발판·문 목록은 없다. */
+    assert(!has("PLATES") && !has("GATES") && !has("CLOSED") && !has("OPEN") && !has("BOX"));
     assert(has("[WASD] MOVE") && has("[ENTER] START") && has("[P] REWIND") &&
            has("[O] END LOOP") && has("[ESC] STAGES"));
     /* 상단: 왼쪽 STAGE 번호, 가운데 초:1/100초 형태의 시간, 오른쪽 회차와 되돌리기 */
@@ -293,15 +334,17 @@ int main(void)
     assert(centered("20:00") && !has("TIME "));
     assert(has("REWIND 0        LOOP 3/4") && fabs(right_end("LOOP 3/4") - 1232) < 1);
     assert(has("ELEMENTS") && !has("LEGEND") && has("ECHO 3") && !has("ECHO 4"));
+    assert(elements_column());
     assert(!bottom_bar());
     assert(count(0xe49a88) == 2);
-    assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
+    /* Echo 색은 맵의 Echo 하나와 ELEMENTS의 네모 하나 */
+    assert(count(0x59d8d0) == 2 && count(0xd894ed) == 2 && count(0xf1f5f6) == 1);
     app.g.actor[0] = app.g.actor[1] = app.g.actor[2];
     paint(NULL);
-    assert(count(0x59d8d0) == 0 && count(0xd894ed) == 0 && count(0xf1f5f6) == 1);
+    assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
     app.g.actor[2] = app.g.m->plate[2];
     paint(NULL);
-    assert(count(0x59d8d0) == 0 && count(0xd894ed) == 1);
+    assert(count(0x59d8d0) == 1 && count(0xd894ed) == 2);
     for (int screen = HOME; screen <= NOTICE; screen++) {
         app.screen = (enum Screen)screen;
         snprintf(app.notice, sizeof app.notice, "MAP CHANGED - stage restarts at loop 1.");
@@ -330,7 +373,7 @@ int main(void)
     assert(centered("[ENTER] START") && centered("[WASD] MOVE"));
     assert(!has("20:00") && !has("ENTER START / ESC STAGES"));
     assert(count(0x0d1d2a) == 0 && count(0xf1f5f6) == 1);
-    assert(has("PLATES") && has("GATES") && has("ELEMENTS"));
+    assert(!has("PLATES") && !has("GATES") && elements_column());
     app_input('\n');
     assert(app.screen == PLAY && app.g.tick == 0);
     paint(NULL);
@@ -349,7 +392,9 @@ int main(void)
         assert(centered("[ESC] CANCEL") && !has("[ESC] STAGES"));
         /* 창은 화면 가운데의 알맞은 크기이고, 뒤의 맵이 20% 비친다. */
         double wide = panel_box[2] - panel_box[0], tall = panel_box[3] - panel_box[1];
-        assert(wide >= 960 && wide <= 1080 && tall >= 220 && tall <= 280);
+        assert(wide >= 860 && wide <= 960 && tall >= 220 && tall <= 280);
+        assert(panel_box[0] >= 180);      /* 왼쪽 ELEMENTS를 덮지 않는다. */
+        assert(fabs((panel_box[1] + panel_box[3])/2 - SCENE_H/2.0) < 1);
         assert(fabs((panel_box[0] + panel_box[2])/2 - SCENE_W/2.0) < 1);
         assert(fabs(veil_opacity - 0.8) < 0.001);
         assert(count(0x587487) > 0);    /* 창 뒤의 벽도 그린다. */
@@ -484,11 +529,7 @@ int main(void)
     app.g = (Game){.m = &large, .round = 4};
     app.screen = PLAY;
     paint("maximum");
-    for (int i = 0; i < PLATES; i++) {
-        char gate[20];
-        snprintf(gate, sizeof gate, "%c CLOSED", 'A'+i);
-        assert(has(gate));
-    }
+    assert(count(0xe49a88) == PLATES);      /* 닫힌 문 여섯 개를 모두 그린다. */
     app.storage_ok = 0;
     paint(NULL);
     assert(has("SAVE WRITE FAILED"));
