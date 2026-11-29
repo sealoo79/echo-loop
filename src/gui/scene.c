@@ -226,7 +226,7 @@ static void hud(const Game *g)
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
     if (in_game())
-        full_line(687,17,INK,"MOVE WASD   START ENTER   REWIND P   STAGES ESC",0);
+        full_line(687,17,INK,"MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC",0);
     full_line(714,14,MUTED,hint(),0);
 }
 
@@ -264,6 +264,8 @@ static void menu(void)
         line[n++] = app.screen == FAIL ? "TIME OVER" : "REWIND";
         snprintf(text[0],sizeof text[0],"SELECT LOOP 1-%d",app.g.round+1);
         line[n++] = text[0];
+        if (app.screen == FAIL)
+            line[n++] = "PRESS A NUMBER TO RESTART";
         line[n++] = "";
         line[n++] = app.screen == FAIL ? "ESC STAGES" : "ESC CANCEL";
         break;

@@ -6,6 +6,8 @@
 #include "sim.h"
 #include "store.h"
 
+#include <string.h>
+
 static EchoPool echoes;
 static int no_fork;
 
@@ -128,6 +130,33 @@ void session_replay_stage(void)
     }
 }
 
+/* 시간 만료와 수동 종료가 같은 저장·회차 전환 순서를 사용한다. */
+static void finish_round(void)
+{
+    if (app.storage_ok && !put_track(&app.g, app.g.round))
+        app.storage_ok = 0;
+    app.save.done = app.g.round + 1;
+    session_checkpoint();
+    if (app.save.done == app.g.m->max) {
+        session_stop_echoes();
+        app.screen = FAIL;
+    } else {
+        begin_round(app.save.done);
+    }
+}
+
+void session_end_round(void)
+{
+    if (app.screen != PLAY || app.g.won)
+        return;
+    Track *track = &app.g.track[app.g.round];
+    int tick = app.g.tick;
+    memset(track->keys + tick, '.', (size_t)(app.g.m->limit - tick));
+    track->n = app.g.m->limit;
+    finish_round();
+    session_timing();
+}
+
 void session_tick(void)
 {
     int replay = app.screen == REPLAY;
@@ -173,16 +202,6 @@ void session_tick(void)
         return;
     }
 
-    if (app.g.tick == app.g.m->limit) {
-        if (app.storage_ok && !put_track(&app.g, app.g.round))
-            app.storage_ok = 0;
-        app.save.done = app.g.round + 1;
-        session_checkpoint();
-        if (app.save.done == app.g.m->max) {
-            session_stop_echoes();
-            app.screen = FAIL;
-        } else {
-            begin_round(app.save.done);
-        }
-    }
+    if (app.g.tick == app.g.m->limit)
+        finish_round();
 }

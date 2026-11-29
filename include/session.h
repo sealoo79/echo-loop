@@ -15,6 +15,9 @@ void session_resume(void);
 void session_rewind_to(int r);
 void session_replay_stage(void);
 
+/* 플레이 중 현재 회차를 끝낸다. 남은 입력은 대기로 저장한다. */
+void session_end_round(void);
+
 /* 한 틱 진행 (플레이·리플레이 중) */
 void session_tick(void);
 

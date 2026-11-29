@@ -166,6 +166,7 @@ int main(void)
     paint("three-gates");
     assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED"));
     assert(has("REWIND P") && !has("REWIND T"));
+    assert(has("END LOOP O"));
     assert(count(0xe49a88) == 2);
     assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
     app.g.actor[0] = app.g.actor[1] = app.g.actor[2];
@@ -180,6 +181,10 @@ int main(void)
         if (screen == FAIL) app.g.tick = app.g.m->limit;
         else app.g.tick = 0;
         paint(screen == FAIL ? "fail" : screen == LOAD ? "load" : NULL);
+        if (screen == FAIL) {
+            assert(has("TIME OVER") && has("SELECT LOOP 1-3"));
+            assert(has("PRESS A NUMBER TO RESTART"));
+        }
     }
     /* 시작 메뉴와 스테이지 선택은 맵과 정보 패널 없이 창 전체를 쓴다. */
     app.screen = HOME;

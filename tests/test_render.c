@@ -1,6 +1,7 @@
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "game.h"
+#include "app.h"
 #include "map.h"
 #include "render.h"
 #include "sim.h"
@@ -99,7 +100,7 @@ int main(void)
     assert(screen_has(" b  OFF  > A"));
     assert(screen_has(" A  CLOSED"));       /* 발판 b가 비어 있어 문은 닫힘 */
     assert(screen_has("PLAYER"));
-    assert(screen_has("MOVE WASD   START ENTER   REWIND P   STAGES ESC"));
+    assert(screen_has("MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC"));
 
     /* Echo 1·2와 플레이어 색이 모두 다름 */
     int c0 = pair_at(g.actor[0], &m), c1 = pair_at(g.actor[1], &m), cp = pair_at(g.actor[2], &m);
@@ -112,6 +113,17 @@ int main(void)
     draw_field(&g, "LIVE", 1);
     capture();
     assert(screen_has(" A  OPEN"));
+
+    /* 마지막 회차를 O로 끝내면 시간 종료와 재시작 선택을 함께 표시한다. */
+    app.g = g;
+    app.save.stage = 1;
+    app.storage_ok = 0;
+    app.screen = PLAY;
+    app_input('O');
+    assert(app.screen == FAIL);
+    app_paint();
+    capture();
+    assert(screen_has("TIME OVER / RESTART: SELECT LOOP 1-3 / ESC STAGES"));
 
     endwin();
     delscreen(scr);
