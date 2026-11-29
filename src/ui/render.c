@@ -78,7 +78,11 @@ static void draw_panel(const Game *g, int oy, int ox)
     for (int j = 0; j < m->np; j++) {
         int on = plate_on(g, j);
         attrset(COLOR_PAIR(on ? C_GREEN : C_WHITE) | (on ? A_BOLD : 0));
-        mvprintw(oy + 5 + j, ox, " %c  %-3s  > %c", 'a' + j, on ? "ON" : "OFF", 'A' + m->gate[j]);
+        if (m->generator.x && m->gate[j] == 'C' - 'A') {
+            const int number[PLATES] = {0, 0, 1, 0, 2, 3};
+            mvprintw(oy + 5 + j, ox, " c%d %-3s  > C", number[j], on ? "ON" : "OFF");
+        } else
+            mvprintw(oy + 5 + j, ox, " %c  %-3s  > %c", 'a' + j, on ? "ON" : "OFF", 'A' + m->gate[j]);
         used[m->gate[j]] = 1;
     }
 
@@ -90,6 +94,15 @@ static void draw_panel(const Game *g, int oy, int ox)
             continue;
         attrset(COLOR_PAIR(g->open[d] ? C_GREEN : C_RED) | A_BOLD);
         mvprintw(row++, ox, " %c  %s", 'A' + d, g->open[d] ? "OPEN" : "CLOSED");
+    }
+    if (m->generator.x) {
+        attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
+        if (g->tick < g->power_until)
+            mvprintw(row, ox, "F ON   %2dt", g->power_until - g->tick);
+        else if (g->tick < g->ready_at)
+            mvprintw(row, ox, "F COOL %2dt", g->ready_at - g->tick);
+        else
+            mvaddstr(row, ox, "F READY");
     }
 }
 
@@ -112,6 +125,10 @@ static void draw_tile(const Game *g, int x, int y, int sy, int sx)
         sym = glyph(L'░', "░", "#");
         color = C_WALL;
         extra = 0;
+    } else if (c == '&') {
+        sym = "F";
+        color = g->tick < g->power_until ? C_GREEN : C_YELLOW;
+        extra = A_BOLD;
     } else if (c == '!') {
         sym = glyph(L'⚑', "⚑", "G");
         color = C_GREEN;
@@ -273,7 +290,7 @@ void draw_field(const Game *g, const char *hint, int rewinds)
         /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
         char keys[128];
         snprintf(keys, sizeof keys, "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] %s%s",
-                 app.screen == REWIND ? "CANCEL" : "STAGES", boxes ? "   [K] BOX" : "");
+                 app.screen == REWIND ? "CANCEL" : "STAGES", g->m->generator.x ? " [K] POWER" : boxes ? "   [K] BOX" : "");
         mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
         attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
         mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);

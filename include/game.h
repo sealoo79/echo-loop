@@ -23,6 +23,7 @@ typedef struct {
     int np;                 /* 발판 수 */
     int required[PLATES];   /* 발판별 필요 틱 */
     int gate[PLATES];       /* 발판별 연결된 문 번호 */
+    Pos generator;           /* (0,0)이면 발전소 없음 */
     Pos start, goal, plate[PLATES];
     Pos round_start[ROUNDS];    /* 회차별 시작 위치. (0,0)이면 start를 쓴다 */
     int nb;                 /* 상자 수 */
@@ -39,8 +40,10 @@ typedef struct {
 typedef struct {
     const Map *m;
     int round, tick, won;
+    int power_until, ready_at; /* 가동 종료 틱, 다음 K가 가능한 틱 */
     Pos actor[ROUNDS];      /* actor[round] = 지금의 플레이어, 그 앞은 Echo */
     int charge[PLATES];
+    int plate_since[PLATES]; /* 이번 점유를 시작한 틱 + 1. 비어 있으면 0 */
     int open[PLATES];
     Pos box[BOXES];
     int held[BOXES];        /* 상자를 든 사람 번호 + 1. 0이면 바닥에 놓여 있음 */
