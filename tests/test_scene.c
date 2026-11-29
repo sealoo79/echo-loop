@@ -11,6 +11,7 @@
 
 static FILE *svg;
 static int texts, polygons;
+static int logos;
 static unsigned colors[20000];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
@@ -40,6 +41,17 @@ void gfx_oval(double x, double y, double w, double h, unsigned color)
     point(x+w, y+h);
     if (svg) fprintf(svg, "<ellipse cx='%g' cy='%g' rx='%g' ry='%g' fill='#%06x'/>\n",
                      x+w/2, y+h/2, w/2, h/2, color);
+}
+
+void gfx_logo(double x, double y, double w, double h, double opacity)
+{
+    point(x,y);
+    point(x+w,y+h);
+    assert(opacity >= 0 && opacity <= 1);
+    logos++;
+    if (svg)
+        fprintf(svg,"<image href='../../assets/echo-loop-logo.png' x='%g' y='%g' width='%g' height='%g' opacity='%g'/>\n",
+                x,y,w,h,opacity);
 }
 
 static void escaped(const char *s)
@@ -136,7 +148,7 @@ static int count(unsigned color)
 
 static void paint(const char *name)
 {
-    texts = polygons = 0;
+    texts = polygons = logos = 0;
     if (name) {
         char path[128];
         snprintf(path, sizeof path, "tests/bin/scene-%s.svg", name);
@@ -158,6 +170,17 @@ static void paint(const char *name)
 
 int main(void)
 {
+    app.screen = SPLASH;
+    const int phases[] = {0, 400, 1600, APP_SPLASH_MS, APP_SPLASH_MS + APP_SPLASH_READY_MS};
+    for (unsigned i = 0; i < sizeof phases / sizeof phases[0]; i++) {
+        app.splash_elapsed = phases[i];
+        paint(i == 2 ? "splash" : NULL);
+        assert(logos == 1 && !has("SKIP") && !has("NEW GAME") && !has("GATES"));
+        if (phases[i] >= APP_SPLASH_MS)
+            assert(has("READY 100%"));
+        else
+            assert(has("STARTING"));
+    }
     app.storage_ok = 1;
     app.exists = 1;
     app.save.finished = 2;

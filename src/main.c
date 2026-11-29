@@ -28,6 +28,7 @@ int main(int argc, char **argv)
     }
 
     term_init();
+    app_begin_splash(clock_now_ms());
     int small = 0;
     app_pause();
 

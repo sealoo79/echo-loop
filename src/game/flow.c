@@ -36,8 +36,27 @@ int app_boot(void)
     return 1;
 }
 
+void app_begin_splash(int64_t now_ms)
+{
+    app.splash_next = app.screen;
+    app.splash_started = now_ms;
+    app.splash_elapsed = 0;
+    app.screen = SPLASH;
+    session_timing();
+}
+
 void app_advance(int64_t now_ms)
 {
+    if (app.screen == SPLASH) {
+        int64_t elapsed = now_ms > app.splash_started ? now_ms - app.splash_started : 0;
+        int duration = APP_SPLASH_MS + APP_SPLASH_READY_MS;
+        app.splash_elapsed = elapsed < duration ? (int)elapsed : duration;
+        if (elapsed >= duration) {
+            app.screen = app.splash_next;
+            session_timing();
+        }
+        return;
+    }
     while ((app.screen == PLAY || app.screen == REPLAY) && now_ms >= app.due) {
         app.due += TICK_MS;
         session_tick();
@@ -109,6 +128,8 @@ static void on_escape(void)
 
 void app_input(int c)
 {
+    if (app.screen == SPLASH)
+        return;
     c = lower(c);
     if (c == 27) {
         on_escape();

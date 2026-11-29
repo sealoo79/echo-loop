@@ -19,6 +19,9 @@ void gfx_oval(double x, double y, double w, double h, unsigned color);
 /* (x, y)는 첫 글자의 기준선 왼쪽 끝. bold면 제목용 굵은 글꼴, 아니면 고정폭 글꼴 */
 void gfx_text(double x, double y, double size, unsigned color, const char *s, int bold);
 
+/* 시작 로고를 가로세로 비율에 맞춰 그린다. opacity는 0~1. 창이 구현한다. */
+void gfx_logo(double x, double y, double w, double h, double opacity);
+
 /* 장면(src/gui/scene.c)이 구현한다. app 상태를 읽어 한 화면 전체를 그린다. */
 void scene_paint(void);
 
