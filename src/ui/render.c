@@ -47,6 +47,8 @@ static void draw_status(const Game *g, int oy, int ox, int rewinds)
     /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
     if (app.screen == READY)
         snprintf(text, sizeof text, "[ENTER] START");
+    else if (app.screen == REWIND)
+        snprintf(text, sizeof text, "PAUSE");
     else
         snprintf(text, sizeof text, "%02d:%02d", left / 10 % 100, left % 10 * 10);
     mvaddstr(oy, ox + (80 - (int)strlen(text)) / 2, text);
@@ -168,6 +170,42 @@ static int middle(int ox, size_t width)
     return width < 80 ? ox + (80 - (int)width) / 2 : ox;
 }
 
+/* 되돌리기 창: 가운데 창 안의 맵은 흐리게 두고 전체 회차를 올린다.
+   돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
+static void draw_rewind(const Game *g, int oy, int ox)
+{
+    int n = g->m->max, width = n * 11 - 3;     /* "[LOOP 1]" 8칸, 사이 3칸 */
+    /* 왼쪽 목록(12칸)을 자르지 않는 폭 */
+    int top = oy + 7, bottom = oy + 15, left = ox + 12, right = ox + 67;
+    int y = (top + bottom) / 2, x = ox + (80 - width) / 2;
+
+    /* 터미널은 반투명을 쓸 수 없어 창 안의 글자를 흐리게 한다. 색과 선 문자는 그대로 둔다. */
+    for (int row = top + 1; row < bottom; row++) {
+        for (int col = left + 1; col < right; col++) {
+            chtype ch = mvinch(row, col);
+            attr_t keep = ch & A_ATTRIBUTES & ~(A_BOLD | A_COLOR);
+            mvchgat(row, col, 1, keep | A_DIM, (short)PAIR_NUMBER(ch), NULL);
+        }
+    }
+
+    attrset(COLOR_PAIR(C_CYAN));
+    mvhline(top, left + 1, ACS_HLINE, right - left - 1);
+    mvhline(bottom, left + 1, ACS_HLINE, right - left - 1);
+    mvvline(top + 1, left, ACS_VLINE, bottom - top - 1);
+    mvvline(top + 1, right, ACS_VLINE, bottom - top - 1);
+    mvaddch(top, left, ACS_ULCORNER);
+    mvaddch(top, right, ACS_URCORNER);
+    mvaddch(bottom, left, ACS_LLCORNER);
+    mvaddch(bottom, right, ACS_LRCORNER);
+    mvhline(y, x - 1, ' ', width + 2);         /* 번호가 읽히도록 그 줄만 비운다. */
+
+    for (int i = 0; i < n; i++) {
+        attrset(COLOR_PAIR(C_WHITE) | (i <= g->round ? A_BOLD : A_DIM));
+        mvprintw(y, x + i * 11, "[LOOP %d]", i + 1);
+    }
+    attrset(A_NORMAL);
+}
+
 void draw_field(const Game *g, const char *hint, int rewinds)
 {
     int oy = (LINES - 24) / 2, ox = (COLS - 80) / 2;
@@ -203,10 +241,14 @@ void draw_field(const Game *g, const char *hint, int rewinds)
         addstr(" NEXT START");
     }
     attrset(COLOR_PAIR(C_WHITE));
-    const char *keys = boxes ? "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES   [K] BOX"
-                             : "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES";
+    /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
+    char keys[128];
+    snprintf(keys, sizeof keys, "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] %s%s",
+             app.screen == REWIND ? "CANCEL" : "STAGES", boxes ? "   [K] BOX" : "");
     mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
     attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
     mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);
     attrset(A_NORMAL);
+    if (app.screen == REWIND)
+        draw_rewind(g, oy, ox);
 }
