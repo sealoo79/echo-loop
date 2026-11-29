@@ -99,7 +99,7 @@ static void paint_stages(void)
     FullMenu m = {"E C H O   L O O P", {0}, LEVELS};
     for (int i = 0; i < LEVELS; i++) {
         const char *status = i < app.save.finished ? "CLEAR" : "LOCKED";
-        if (!replay && app.exists && i + 1 == app.save.stage)
+        if (!replay && app_playing(i + 1))
             status = "PLAYING";
         else if (!replay && i == app.save.finished)
             status = "READY";
@@ -115,8 +115,8 @@ static void paint_menu(void)
 {
     char buf[100];
     attrset(COLOR_PAIR(1) | A_BOLD);
-    /* 클리어, 다시 하기 선택창, 리플레이 완료에는 제목을 두지 않는다. */
-    if (app.screen != CLEAR && app.screen != CHOICE && !app_replay_done())
+    /* 클리어, 마지막 축하 창, 다시 하기 선택창, 리플레이 완료에는 제목을 두지 않는다. */
+    if (app.screen != CLEAR && app.screen != ENDING && app.screen != CHOICE && !app_replay_done())
         line(3, "E C H O   L O O P");
     attrset(COLOR_PAIR(2));
 
@@ -151,24 +151,12 @@ static void paint_menu(void)
         line(10, "QUIT? (Y/N)");
         break;
     case CLEAR:
+    case ENDING:
         attrset(COLOR_PAIR(1) | A_BOLD);
-        line(10, "C L E A R");
+        line(10, app.screen == CLEAR ? "C L E A R" : "C O N G R A T U L A T I O N S");
         attrset(COLOR_PAIR(2));
         line(13, "Press to [ENTER]");
         break;
-    case ENDING: {
-        int total = 0;
-        line(6, "ALL STAGES CLEAR");
-        for (int i = 0; i < 5; i++) {
-            snprintf(buf, sizeof buf, "%02d  %s    REWINDS %-4d",
-                     i + 1, difficulty_stars(i + 1), app.save.rewinds[i]);
-            line(8 + i * 2, buf);
-            total += app.save.rewinds[i];
-        }
-        snprintf(buf, sizeof buf, "TOTAL REWINDS %d    /    ENTER EXIT", total);
-        line(20, buf);
-        break;
-    }
     default:
         break;
     }

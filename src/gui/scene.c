@@ -311,7 +311,7 @@ static void frame(void)
     rect(280,197,720,3,MINT);
 }
 
-/* TIME OVER, CLEAR, REPLAY COMPLETE: 큰 제목과 그 아래 Enter 안내 */
+/* TIME OVER, CLEAR, CONGRATULATIONS, REPLAY COMPLETE: 큰 제목과 그 아래 Enter 안내 */
 static void announce(const char *title, double size)
 {
     frame();
@@ -335,22 +335,16 @@ static void choice(void)
     full_line(500,20,MUTED,"[ESC] BACK",0);
 }
 
-/* right[i]가 있으면 그 줄은 두 열(사이에 난이도 별 level[i])로, 없으면 가운데에 쓴다. */
-static void panel(const char *const *line, const char *const *right, const int *level, int n)
+/* 제목 아래에 안내 문구를 가운데로 쓴다. 빈 문자열은 한 줄 띄운다. */
+static void panel(const char *const *line, int n)
 {
     frame();
     /* 묶음 높이: 제목 18 + 제목과 첫 줄 사이 56 + 줄 간격 32 + 글자 아래 4 */
     double height = 78 + (n-1)*32, top = 197 + (366-height)/2;
     full_line(top+18,24,MINT,"ECHO LOOP",1);
-    for (int i = 0; i < n; i++) {
-        if (right[i]) {
-            gfx_text(420,top+74+i*32,16,INK,line[i],0);
-            stars(480,top+68+i*32,9,level[i],INK,0x0d1d2a);
-            gfx_text(690,top+74+i*32,16,INK,right[i],0);
-        } else if (line[i][0]) {
+    for (int i = 0; i < n; i++)
+        if (line[i][0])
             full_line(top+74+i*32,16,INK,line[i],0);
-        }
-    }
 }
 
 /* 되돌리기 창: 뒤의 맵이 20% 비치는 창 가운데에 전체 회차.
@@ -387,6 +381,10 @@ static void menu(void)
         announce(app.screen == FAIL ? "TIME OVER" : "CLEAR",64);
         return;
     }
+    if (app.screen == ENDING) {
+        announce("CONGRATULATIONS",64);
+        return;
+    }
     if (app_replay_done()) {
         announce(APP_REPLAY_DONE,56);    /* 긴 제목도 창 안에 */
         return;
@@ -396,32 +394,14 @@ static void menu(void)
         return;
     }
     /* HOME, NEWCHECK, LOAD는 full_menu()가 그린다. */
-    const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
-    const char *right[LEVELS+3] = {0};
-    int level[LEVELS+3] = {0};
-    char text[LEVELS+1][160], times[LEVELS][32];
+    const char *line[4];     /* 빈 문자열은 한 줄 띄움 */
+    char text[60];
     int n = 0;
     switch (app.screen) {
-    case ENDING: {
-        long long total = 0;
-        line[n++] = "ALL STAGES CLEAR";
-        for (int i = 0; i < LEVELS; i++) {
-            snprintf(text[i],sizeof text[i],"%02d",i+1);
-            snprintf(times[i],sizeof times[i],"REWINDS %d",app.save.rewinds[i]);
-            right[n] = times[i];
-            level[n] = i+1;
-            line[n++] = text[i];
-            total += app.save.rewinds[i];
-        }
-        snprintf(text[LEVELS],sizeof text[LEVELS],"TOTAL REWINDS %lld / ENTER EXIT",total);
-        line[n++] = "";
-        line[n++] = text[LEVELS];
-        break;
-    }
     case NOTICE:
         /* 저장 안내는 긴 경우에도 패널 폭을 넘지 않게 두 줄로 나눈다. */
-        snprintf(text[0],sizeof text[0],"%.56s",app.notice);
-        line[n++] = text[0];
+        snprintf(text,sizeof text,"%.56s",app.notice);
+        line[n++] = text;
         if (strlen(app.notice) > 56) line[n++] = app.notice+56;
         line[n++] = "";
         line[n++] = "ENTER CONTINUE";
@@ -434,7 +414,7 @@ static void menu(void)
         break;
     default: break;
     }
-    panel(line,right,level,n);
+    panel(line,n);
 }
 
 /* 스테이지 한 줄: 번호, 난이도 별, 상태, 되돌리기 횟수를 정해진 열에 쓴다. */
@@ -442,7 +422,7 @@ static void stage_row(int i, double y, int replay)
 {
     const char *status = i < app.save.finished ? "CLEAR" :
         i == app.save.finished && !replay ? "READY" : "LOCKED";
-    if (!replay && app.exists && i+1 == app.save.stage) status = "PLAYING";
+    if (!replay && app_playing(i+1)) status = "PLAYING";
     unsigned color = strcmp(status,"PLAYING") ? INK : MINT;
     char num[16], times[32];
     snprintf(num,sizeof num,"[%d]",i+1);

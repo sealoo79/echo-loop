@@ -91,10 +91,20 @@ static int lower(int c)
     return c >= 0 && c < 256 ? tolower(c) : c;
 }
 
+int app_playing(int n)
+{
+    if (!app.exists || n != app.save.stage)
+        return 0;
+    /* 마지막 스테이지는 깬 뒤에도 번호가 남으므로, 남은 회차나 되돌리기가 있을 때만 진행 중이다. */
+    if (n == LEVELS && app.save.finished == LEVELS)
+        return app.save.done || app.save.current;
+    return 1;
+}
+
 /* LOAD에서 고른 스테이지 시작. 진행 중이던 스테이지면 저장된 회차부터 이어 한다. */
 static void play_stage(int n)
 {
-    if (app.exists && app.storage_ok && n == app.save.stage)
+    if (app_playing(n) && app.storage_ok)
         session_resume();
     else if (n <= app.save.finished)
         app.screen = CHOICE;
@@ -211,8 +221,10 @@ void app_input(int c)
             session_enter_map(app.save.stage);
         break;
     case ENDING:
-        if (c == '\n')
-            app.closed = 1;
+        if (c == '\n') {
+            app.back = HOME;
+            app.screen = LOAD;
+        }
         break;
     case LOAD:
         if (c >= '1' && c <= '5') {
