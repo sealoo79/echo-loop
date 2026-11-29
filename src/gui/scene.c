@@ -166,7 +166,7 @@ static void board(const Game *g)
     if (next && app.screen == PLAY) {
         Pos p = start_of(m, next);
         Point at = project(&v,p.x+0.5,p.y+0.5,1.35);
-        char label[16];
+        char label[24];     /* "NEXT " 뒤에 가장 긴 int가 와도 들어가는 크기 */
         snprintf(label,sizeof label,"NEXT %d",next+1);
         gfx_text(at.x-strlen(label)*15*0.66/2,at.y,15,NEXT_START,label,1);
     }
