@@ -1,0 +1,125 @@
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include "app.h"
+
+#include <assert.h>
+#include <curses.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 시작 메뉴, 스테이지 선택, 리플레이 목록은 터미널 전체를 쓴다. */
+static char rows[60][201];
+static int lines, cols;
+
+static void capture(void)
+{
+    for (int y = 0; y < lines; y++) {
+        for (int x = 0; x < cols; x++) {
+            chtype ch = mvinch(y, x) & A_CHARTEXT;
+            rows[y][x] = ch >= 32 && ch < 127 ? (char)ch : '?';
+        }
+        rows[y][cols] = 0;
+    }
+}
+
+/* 문자열이 있는 행, 없으면 -1. col에는 시작 열 */
+static int find(const char *s, int *col)
+{
+    for (int y = 0; y < lines; y++) {
+        char *p = strstr(rows[y], s);
+        if (p) {
+            if (col)
+                *col = (int)(p - rows[y]);
+            return y;
+        }
+    }
+    return -1;
+}
+
+static int corner(int y, int x)
+{
+    return (mvinch(y, x) & A_ALTCHARSET) != 0;
+}
+
+static void paint(enum Screen screen, int h, int w)
+{
+    resizeterm(h, w);
+    lines = h;
+    cols = w;
+    app.screen = screen;
+    app_paint();
+    capture();
+}
+
+static void check_home(int h, int w)
+{
+    paint(HOME, h, w);
+    int col, title = find("E C H O   L O O P", &col);
+    assert(title >= 0 && col == (w - 17) / 2);
+    int first = find("[1]  NEW GAME", &col), last = find("[4]  REPLAY", NULL);
+    int foot = find("ESC QUIT", NULL);
+    assert(first > title && last > first && foot > last && foot < h - 1);
+    assert(col > 1 && col + 13 < w - 1);
+    assert(corner(0, 0) && corner(0, w - 1) && corner(h - 1, 0) && corner(h - 1, w - 1));
+    /* 큰 터미널에서는 메뉴가 80x24 영역보다 넓게 퍼진다. */
+    if (h >= 40)
+        assert(title < (h - 24) / 2 + 3 && foot > (h - 24) / 2 + 21);
+}
+
+int main(void)
+{
+    setenv("TERM", "xterm-256color", 1);
+    FILE *out = fopen("/dev/null", "w"), *in = fopen("/dev/null", "r");
+    assert(out && in);
+    SCREEN *scr = newterm(NULL, out, in);
+    assert(scr);
+    if (has_colors())
+        start_color();
+
+    static const char *names[LEVELS] = {"Threshold", "Relay", "Crossing", "Junction", "Convergence"};
+    for (int i = 0; i < LEVELS; i++)
+        snprintf(app.maps[i].name, sizeof app.maps[i].name, "%s", names[i]);
+    app.storage_ok = 1;
+    app.exists = 1;
+    app.save = (Save){.stage = 3, .done = 1, .finished = 2, .rewinds = {1, 2}};
+
+    check_home(24, 80);
+    check_home(50, 160);
+
+    app.back = HOME;
+    paint(LOAD, 50, 160);
+    int col, top = find("STAGE SELECT", &col);
+    assert(top >= 0 && col == (160 - 12) / 2);
+    int r1 = find("Threshold", NULL), r5 = find("Convergence", NULL);
+    assert(r1 > top && r5 - r1 >= 8);
+    assert(strstr(rows[r1], "CLEAR") && strstr(rows[find("Crossing", NULL)], "PLAYING"));
+    assert(strstr(rows[find("Junction", NULL)], "LOCKED"));
+    assert(find("ESC BACK", NULL) > r5);
+
+    app.back = REPLAY;
+    paint(LOAD, 30, 100);
+    assert(find("REPLAY ARCHIVE", NULL) >= 0);
+    assert(strstr(rows[find("Crossing", NULL)], "LOCKED"));
+    assert(corner(29, 99));
+
+    /* 메뉴가 아닌 화면은 지금처럼 가운데 80x24 영역만 쓴다. */
+    paint(NEWCHECK, 40, 120);
+    const char *ask = "REPLACE SAVED GAME? (Y/N)";
+    assert(find(ask, &col) == (40 - 24) / 2 + 10 && col == (120 - (int)strlen(ask)) / 2);
+    assert(!corner(0, 0));
+
+    /* 게임 화면 아래 안내는 80칸 영역 가운데 */
+    static const char *hint = "ENTER START   /   ESC STAGES";
+    app.g = (Game){.m = &app.maps[0]};
+    app.maps[0].w = app.maps[0].h = 3;
+    paint(READY, 40, 120);
+    assert(find(hint, &col) == (40 - 24) / 2 + 23 && col == (120 - (int)strlen(hint)) / 2);
+
+    endwin();
+    delscreen(scr);
+    fclose(out);
+    fclose(in);
+    puts("PASS: full-screen home, stage select and replay archive");
+    return 0;
+}

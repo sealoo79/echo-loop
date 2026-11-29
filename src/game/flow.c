@@ -61,6 +61,17 @@ static int lower(int c)
     return c >= 0 && c < 256 ? tolower(c) : c;
 }
 
+/* LOAD에서 고른 스테이지 시작. 진행 중이던 스테이지면 저장된 회차부터 이어 한다. */
+static void play_stage(int n)
+{
+    if (app.exists && app.storage_ok && n == app.save.stage)
+        session_resume();
+    else if (n <= app.save.finished)
+        app.screen = CHOICE;
+    else if (n == app.save.finished + 1)
+        session_enter_map(n);
+}
+
 /* ESC: 지금 화면에서 한 단계 뒤로 */
 static void on_escape(void)
 {
@@ -80,6 +91,14 @@ static void on_escape(void)
     case REWIND:
         app.screen = app.back;
         session_timing();
+        break;
+    case READY:
+    case PLAY:
+    case FAIL:
+        /* 게임 중에는 스테이지 선택으로. 진행 중인 회차는 버리고 끝난 회차 기록은 남긴다. */
+        session_stop_echoes();
+        app.back = HOME;
+        app.screen = LOAD;
         break;
     default:
         app.prev = app.screen;
@@ -163,10 +182,8 @@ void app_input(int c)
             if (app.back == REPLAY) {
                 if (app.pick <= app.save.finished)
                     session_replay_stage();
-            } else if (app.pick <= app.save.finished) {
-                app.screen = CHOICE;
-            } else if (app.pick == app.save.finished + 1) {
-                session_enter_map(app.pick);
+            } else {
+                play_stage(app.pick);
             }
         }
         break;

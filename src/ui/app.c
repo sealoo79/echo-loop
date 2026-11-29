@@ -6,77 +6,140 @@
 
 #include <curses.h>
 #include <stdio.h>
+#include <string.h>
 
-/* 80x24 영역 기준 (y, x) 위치에 문자열 */
-static void line(int y, int x, const char *s)
+/* 터미널 전체를 쓰는 메뉴: 테두리를 두르고, 제목은 위, 안내는 아래, 목록은 가운데 */
+typedef struct {
+    const char *head[2];    /* 제목, 부제 */
+    const char *item[5];    /* 목록 (왼쪽 정렬해서 한 덩어리로 가운데) */
+    const char *foot[2];    /* 아래쪽 안내 */
+    int items;
+} FullMenu;
+
+static void center(int y, const char *s)
 {
-    mvaddnstr((LINES - 24) / 2 + y, (COLS - 80) / 2 + x, s, 79 - x);
+    int x = (COLS - (int)strlen(s)) / 2;
+    mvaddnstr(y, x < 1 ? 1 : x, s, COLS - 2);
+}
+
+/* 80x24 영역의 y번째 줄 가운데에 문자열 */
+static void line(int y, const char *s)
+{
+    center((LINES - 24) / 2 + y, s);
+}
+
+static void paint_full(const FullMenu *m)
+{
+    attrset(COLOR_PAIR(1));
+    box(stdscr, 0, 0);
+
+    int top = LINES / 5;
+    attrset(COLOR_PAIR(1) | A_BOLD);
+    center(top, m->head[0]);
+    attrset(COLOR_PAIR(2));
+    if (m->head[1])
+        center(top + 2, m->head[1]);
+
+    int width = 0;
+    for (int i = 0; i < m->items; i++)
+        if ((int)strlen(m->item[i]) > width)
+            width = (int)strlen(m->item[i]);
+    /* 제목과 안내 사이 공간에 맞춰 줄 간격을 넓힌다. */
+    int space = LINES - 4 - (top + 4) - 2;
+    int gap = m->items > 1 ? space / m->items : 1;
+    if (gap > 3)
+        gap = 3;
+    if (gap < 1)
+        gap = 1;
+    int y = top + 4 + (space - gap * (m->items - 1)) / 2;
+    int x = (COLS - width) / 2;
+    for (int i = 0; i < m->items; i++)
+        mvaddnstr(y + i * gap, x < 1 ? 1 : x, m->item[i], COLS - 2);
+
+    attrset(COLOR_PAIR(2) | A_DIM);
+    for (int i = 0; i < 2; i++)
+        if (m->foot[i])
+            center(LINES - 4 + i * 2, m->foot[i]);
+    attrset(A_NORMAL);
+}
+
+static void paint_home(void)
+{
+    FullMenu m = {{"E C H O   L O O P", "A time-loop puzzle"},
+                  {"[1]  NEW GAME"},
+                  {"Hold a plate in one loop. Let your Echo hold it in the next.",
+                   "Use a number to choose.   ESC QUIT"},
+                  1};
+    if (app.exists) {
+        m.item[m.items++] = "[2]  CONTINUE";
+        m.item[m.items++] = "[3]  LOAD";
+        if (app.save.finished)
+            m.item[m.items++] = "[4]  REPLAY";
+    }
+    paint_full(&m);
+}
+
+/* 스테이지 선택과 리플레이 목록 */
+static void paint_stages(void)
+{
+    static char text[LEVELS][100];
+    int replay = app.back == REPLAY;
+    FullMenu m = {{"E C H O   L O O P", replay ? "REPLAY ARCHIVE" : "STAGE SELECT"},
+                  {0},
+                  {"Use a number to choose.   ESC BACK", NULL},
+                  LEVELS};
+    for (int i = 0; i < LEVELS; i++) {
+        const char *status = i < app.save.finished ? "CLEAR" : "LOCKED";
+        if (!replay && app.exists && i + 1 == app.save.stage)
+            status = "PLAYING";
+        else if (!replay && i == app.save.finished)
+            status = "READY";
+        snprintf(text[i], sizeof text[i], "[%d] %-16s  LEVEL %d   %-7s   REWINDS %d",
+                 i + 1, app.maps[i].name, i + 1, status, app.save.rewinds[i]);
+        m.item[i] = text[i];
+    }
+    paint_full(&m);
 }
 
 static void paint_menu(void)
 {
     char buf[100];
     attrset(COLOR_PAIR(1) | A_BOLD);
-    line(3, 6, "E C H O   L O O P");
+    line(3, "E C H O   L O O P");
     attrset(COLOR_PAIR(2));
 
     switch (app.screen) {
-    case HOME:
-        line(6, 6, "A time-loop puzzle");
-        line(9, 6, "[1]  NEW GAME");
-        if (app.exists) {
-            line(11, 6, "[2]  CONTINUE");
-            line(13, 6, "[3]  LOAD");
-            if (app.save.finished)
-                line(15, 6, "[4]  REPLAY");
-        }
-        line(19, 6, "Hold a plate in one loop. Let your Echo hold it in the next.");
-        line(21, 6, "Use a number to choose.   ESC QUIT");
-        break;
-    case LOAD:
-        line(6, 6, app.back == REPLAY ? "REPLAY ARCHIVE" : "STAGE SELECT");
-        for (int i = 0; i < 5; i++) {
-            int clear = i < app.save.finished;
-            const char *status = clear ? "CLEAR"
-                                 : i == app.save.finished && app.back != REPLAY ? "READY"
-                                                                                 : "LOCKED";
-            snprintf(buf, sizeof buf, "[%d] %-16s  LEVEL %d   %-7s   REWINDS %d",
-                     i + 1, app.maps[i].name, i + 1, status, app.save.rewinds[i]);
-            line(8 + i * 2, 6, buf);
-        }
-        line(20, 6, "ESC BACK");
-        break;
     case CHOICE:
-        line(9, 6, "[1] PLAY FROM LOOP 1     [2] REPLAY     ESC BACK");
+        line(9, "[1] PLAY FROM LOOP 1     [2] REPLAY     ESC BACK");
         break;
     case NOTICE:
-        line(10, 6, app.notice);
-        line(15, 6, "ENTER CONTINUE");
+        line(10, app.notice);
+        line(15, "ENTER CONTINUE");
         break;
     case NEWCHECK:
-        line(10, 6, "REPLACE SAVED GAME? (Y/N)");
+        line(10, "REPLACE SAVED GAME? (Y/N)");
         break;
     case BAD:
-        line(10, 6, "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)");
+        line(10, "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)");
         break;
     case QUIT:
-        line(10, 6, "QUIT? (Y/N)");
+        line(10, "QUIT? (Y/N)");
         break;
     case CLEAR:
-        line(9, 6, "STAGE CLEAR");
-        line(13, 6, "ENTER NEXT STAGE");
+        line(9, "STAGE CLEAR");
+        line(13, "ENTER NEXT STAGE");
         break;
     case ENDING: {
         int total = 0;
-        line(6, 6, "ALL STAGES CLEAR");
+        line(6, "ALL STAGES CLEAR");
         for (int i = 0; i < 5; i++) {
-            snprintf(buf, sizeof buf, "%02d  %-16s  REWINDS %d",
+            snprintf(buf, sizeof buf, "%02d  %-16s  REWINDS %-4d",
                      i + 1, app.maps[i].name, app.save.rewinds[i]);
-            line(8 + i * 2, 6, buf);
+            line(8 + i * 2, buf);
             total += app.save.rewinds[i];
         }
         snprintf(buf, sizeof buf, "TOTAL REWINDS %d    /    ENTER EXIT", total);
-        line(20, 6, buf);
+        line(20, buf);
         break;
     }
     default:
@@ -100,14 +163,14 @@ void app_paint(void)
         hint = "LIVE";
         break;
     case READY:
-        hint = "ENTER START   /   ESC QUIT";
+        hint = "ENTER START   /   ESC STAGES";
         break;
     case REWIND:
         snprintf(buf, sizeof buf, "SELECT LOOP 1-%d   /   ESC CANCEL", app.g.round + 1);
         hint = buf;
         break;
     case FAIL:
-        snprintf(buf, sizeof buf, "TIME OVER   /   SELECT LOOP 1-%d   /   ESC QUIT", app.g.round + 1);
+        snprintf(buf, sizeof buf, "TIME OVER   /   SELECT LOOP 1-%d   /   ESC STAGES", app.g.round + 1);
         hint = buf;
         break;
     case REPLAY:
@@ -120,12 +183,19 @@ void app_paint(void)
     if (hint)
         draw_field(&app.g, hint,
                    app.screen == REPLAY ? app.save.rewinds[app.pick - 1] : app.save.current);
+    else if (app.screen == HOME)
+        paint_home();
+    else if (app.screen == LOAD)
+        paint_stages();
     else
         paint_menu();
 
     if (!app.storage_ok) {
         attrset(COLOR_PAIR(5) | A_BOLD);
-        line(2, 2, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");
+        if (app.screen == HOME || app.screen == LOAD)
+            center(1, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");
+        else
+            line(2, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");
     }
     refresh();
 }

@@ -11,7 +11,7 @@ void reset_loop(Game *g, int r);
 /* echo[i]는 i회차의 이번 틱 입력이다. 첫 회차에는 NULL을 전달할 수 있다. */
 void step(Game *g, Action player, const Action echo[]);
 
-/* 기록 가능한 행동 값인지 ('.', w a s d q e z c k) */
+/* 기록 가능한 행동 값인지 ('.', w a s d k) */
 int is_action(int c);
 
 #endif
