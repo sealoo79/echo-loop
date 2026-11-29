@@ -149,6 +149,9 @@ static int parse(Reader *r, Map *m)
                     return error_at(r, r->line, "%c회차 시작 위치가 중복됨", tile);
                 m->round_start[k] = pos;
                 tile = '.';
+            } else if (tile == '&') {
+                if (m->generator.x) return error_at(r, r->line, "발전소가 중복됨");
+                m->generator = pos;
             } else if (tile == '*') {
                 if (m->nb == BOXES) return error_at(r, r->line, "상자 *는 최대 %d개", BOXES);
                 m->box[m->nb++] = pos;

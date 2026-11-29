@@ -82,11 +82,10 @@ int main(void)
     for (int id = 1; id <= 5; id++)
         assert(read_map(&maps[id - 1], id));
 
-    /* 3번(상자)과 4번(회차별 시작 위치)은 발판을 하나씩 밟는 방법으로 풀리지 않게 만든 맵이라
-       정답 기록의 입력을 쓴다. */
+    /* 상자, 회차별 시작점, 발전소가 있는 맵은 정답 입력을 재생한다. */
     static char solution[LEVELS][ROUNDS][TICKS + 3];
     int solved[LEVELS] = {0};
-    for (int id = 3; id <= 4; id++) {
+    for (int id = 3; id <= LEVELS; id++) {
         char path[64];
         snprintf(path, sizeof path, "maps/solutions/%d.txt", id);
         FILE *in = fopen(path, "r");

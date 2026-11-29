@@ -16,6 +16,7 @@ void reset_loop(Game *g, int r)
 {
     g->round = r;
     g->tick = 0;
+    g->power_until = g->ready_at = 0;
     g->won = 0;
     /* Echo는 자기가 녹화된 회차의 시작 위치에서 다시 출발한다. */
     for (int i = 0; i <= r; i++)
@@ -25,6 +26,7 @@ void reset_loop(Game *g, int r)
         g->held[b] = 0;
     }
     memset(g->charge, 0, sizeof g->charge);
+    memset(g->plate_since, 0, sizeof g->plate_since);
     memset(g->open, 0, sizeof g->open);
     for (int i = r; i < ROUNDS; i++)
         g->track[i].n = 0;
@@ -79,7 +81,16 @@ static void move_actor(Game *g, int i, char c)
     if (!c)
         return;
     if (c == 'k') {
-        use_box(g, i);
+        if (g->m->generator.x && same(g->actor[i], g->m->generator)) {
+            if (g->tick >= g->ready_at) {
+                g->power_until = g->tick + 40;
+                g->ready_at = g->power_until + 20;
+                for (int j = 0; j < g->m->np; j++)
+                    if (g->m->gate[j] == 'C' - 'A') g->plate_since[j] = 0;
+            }
+        } else {
+            use_box(g, i);
+        }
         return;
     }
     const char *k = strchr(keys, c);
@@ -107,11 +118,18 @@ void step(Game *g, Action player, const Action echo[])
 
     /* ③ 발판·문 */
     int needed[PLATES] = {0}, active[PLATES] = {0}, occupied[PLATES] = {0};
+    int recent[PLATES] = {0};
     for (int j = 0; j < g->m->np; j++) {
         int on = 0;
         for (int i = 0; i <= r; i++)
             on |= same(g->actor[i], g->m->plate[j]);
         on |= box_at(g, g->m->plate[j]) >= 0;
+        if (!on)
+            g->plate_since[j] = 0;
+        else if (!g->plate_since[j])
+            g->plate_since[j] = g->tick + 1;
+        if (on && g->tick + 1 - g->plate_since[j] <= C_SYNC_TICKS)
+            recent[g->m->gate[j]]++;
         if (!on)
             g->charge[j] = 0;
         else if (g->charge[j] < g->m->required[j])
@@ -131,8 +149,15 @@ void step(Game *g, Action player, const Action echo[])
         if (tile >= 'A' && tile < 'A' + PLATES)
             occupied[tile - 'A'] = 1;
     }
-    for (int d = 0; d < PLATES; d++)
-        g->open[d] = (needed[d] && active[d] == needed[d]) || occupied[d];
+    if (!g->m->generator.x || g->tick < g->power_until) {
+        for (int d = 0; d < PLATES; d++) {
+            int pressed = needed[d] && active[d] == needed[d];
+            /* C문은 세 발판에 모두 올라서고, 첫 도착 후 3틱 이내일 때 열린다. */
+            if (g->m->generator.x && d == 'C' - 'A' && !g->open[d])
+                pressed = pressed && recent[d] == needed[d];
+            g->open[d] = pressed || occupied[d];
+        }
+    }
 
     /* ④ 출구 도착 (지금의 플레이어만) */
     g->won = same(g->actor[r], g->m->goal);

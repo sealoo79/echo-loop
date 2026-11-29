@@ -146,6 +146,9 @@ static void tile(const Game *g, const View *v, int x, int y)
         } else {
             block(v,x+0.40,y+0.05,0.20,0.90,0,0.94,0xe49a88);
         }
+    } else if (c == '&') {
+        block(v,x+0.1,y+0.1,0.8,0.8,0,0.45,0xb78948);
+        surface(v,x+0.25,y+0.25,0.5,0.5,0.46,g->tick < g->power_until ? MINT : INK);
     } else if (c == '!') {
         surface(v,x+0.1,y+0.1,0.8,0.8,0.03,0x609c87);
         Point p = project(v,x+0.5,y+0.5,0);
@@ -248,6 +251,11 @@ static void elements(const Game *g)
         element(&y,echo_color[i],name);
     }
     element(&y,MINT,"EXIT FLAG");
+    if (g && g->m->generator.x) {
+        const char *state = g->tick < g->power_until ? "POWER ON" :
+                            g->tick < g->ready_at ? "COOLING" : "POWER READY";
+        element(&y,0xb78948,state);
+    }
     if (g && g->m->nb) element(&y,BOX,"BOX");
     if (g && next_round(g)) element(&y,NEXT_START,"NEXT START");
 }
@@ -290,7 +298,7 @@ static void hud(const Game *g)
         /* 글자 간격이 좁은 글꼴이라 항목 사이를 넓게 띄운다. */
         snprintf(text,sizeof text,"[WASD] MOVE     [ENTER] START     [P] REWIND     [O] END LOOP     [ESC] %s%s",
                  app.screen == REWIND ? "CANCEL" : "STAGES",
-                 g && g->m->nb ? "     [K] BOX" : "");
+                 g && g->m->generator.x ? "     [K] POWER" : g && g->m->nb ? "     [K] BOX" : "");
         full_line(698,17,INK,text,0);
     }
 }

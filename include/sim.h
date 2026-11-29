@@ -8,6 +8,9 @@ typedef char Action;
 /* 회차를 시작하고 다음 회차의 시작 위치를 보여 주는 시간: 50틱(5초) */
 #define NEXT_START_TICKS 50
 
+/* C 발판의 첫 도착부터 마지막 도착까지 허용하는 틱 차이 */
+#define C_SYNC_TICKS 3
+
 /* r 회차(0부터)의 시작 위치. 맵에 따로 정하지 않았으면 @ */
 Pos start_of(const Map *m, int r);
 

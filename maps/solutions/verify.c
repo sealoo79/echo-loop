@@ -25,6 +25,11 @@ static void no_solo(const Map *m)
             Game g = {.m = m};
             reset_loop(&g, 0); g.actor[0] = p; g.tick = tick;
             for (int d = 0; d < PLATES; d++) g.open[d] = (mask >> d) & 1;
+            /* 발전소에서는 모든 다른 문을 열어 줘도 혼자서는 C를 열 수 없다. */
+            if (m->generator.x) {
+                assert(m->nb == 0 && m->gate[2] == 2 && m->gate[4] == 2 && m->gate[5] == 2);
+                for (int d = 0; d < PLATES; d++) g.open[d] = d != 2;
+            }
             step(&g, keys[k], NULL);
             assert(!g.won);
             int next = 0;
@@ -38,6 +43,26 @@ static void no_solo(const Map *m)
             }
         }
     }
+}
+
+/* 도착 시점만 옮겨 B 갈림길과 C 동기화 허용 범위를 확인한다. */
+static void check_missed_turn(const Game *solution, int actor, int arrival, int offset, int succeeds)
+{
+    Game g = *solution;
+    reset_loop(&g, 4);
+    for (int t = 0; t < solution->tick; t++) {
+        Action keys[ROUNDS];
+        for (int i = 0; i < ROUNDS; i++) keys[i] = solution->track[i].keys[t];
+        if (t == arrival) keys[actor] = '.';
+        if (t == arrival + offset) keys[actor] = solution->track[actor].keys[arrival];
+        step(&g, keys[4], keys);
+        if (actor == 4 && t == 115) {
+            assert(g.actor[2].x == 18 && g.actor[3].x == 18);
+            assert(g.actor[2].y == 5 + offset && g.actor[3].y == 5 + offset);
+        }
+        if (!succeeds) assert(!g.open[2] && !g.won);
+    }
+    assert(g.won == succeeds);
 }
 
 int main(void)
@@ -81,6 +106,13 @@ int main(void)
         assert(!ferror(in) && fclose(in) == 0);
         assert(r == rounds[id-1] && g.won);
         if (id == 5) {
+            for (int offset = -1; offset <= 1; offset += 2) {
+                check_missed_turn(&g, 4, 110, offset, 0);
+            }
+            for (int offset = -4; offset <= 4; offset++) {
+                if (!offset) continue;
+                check_missed_turn(&g, 1, 122, offset, abs(offset) <= C_SYNC_TICKS);
+            }
             for (int missing = 0; missing < 4; missing++) {
                 Game probe = g;
                 reset_loop(&probe, 4);
