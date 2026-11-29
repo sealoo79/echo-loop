@@ -91,17 +91,24 @@ int main(void)
     paint(LOAD, 50, 160);
     int col, top = find("STAGE SELECT", &col);
     assert(top >= 0 && col == (160 - 12) / 2);
-    int r1 = find("Threshold", NULL), r5 = find("Convergence", NULL);
+    /* 맵 이름과 LEVEL 대신 난이도 별. 별을 쓸 수 없는 환경(C 로캘)에서는 *와 - */
+    int r1 = find("[1]  *----", NULL), r5 = find("[5]  *****", NULL);
     assert(r1 > top && r5 - r1 >= 8);
-    assert(strstr(rows[r1], "CLEAR") && strstr(rows[find("Crossing", NULL)], "PLAYING"));
-    assert(strstr(rows[find("Junction", NULL)], "LOCKED"));
+    assert(strstr(rows[r1], "CLEAR") && strstr(rows[find("[3]  ***--", NULL)], "PLAYING"));
+    assert(strstr(rows[find("[4]  ****-", NULL)], "LOCKED"));
+    assert(find("Threshold", NULL) < 0 && find("LEVEL", NULL) < 0);
     assert(find("ESC BACK", NULL) > r5);
 
     app.back = REPLAY;
     paint(LOAD, 30, 100);
     assert(find("REPLAY ARCHIVE", NULL) >= 0);
-    assert(strstr(rows[find("Crossing", NULL)], "LOCKED"));
+    assert(strstr(rows[find("[3]  ***--", NULL)], "LOCKED"));
     assert(corner(29, 99));
+
+    /* 엔딩의 목록도 별로 */
+    paint(ENDING, 24, 80);
+    assert(find("01  *----", NULL) >= 0 && find("05  *****", NULL) >= 0);
+    assert(find("Convergence", NULL) < 0);
 
     /* 메뉴가 아닌 화면은 지금처럼 가운데 80x24 영역만 쓴다. */
     paint(NEWCHECK, 40, 120);

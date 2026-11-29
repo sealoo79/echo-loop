@@ -32,6 +32,30 @@ static void rect(double x, double y, double w, double h, unsigned color)
     quad((Point){x,y}, (Point){x+w,y}, (Point){x+w,y+h}, (Point){x,y+h}, color);
 }
 
+/* 중심 (x, y), 반지름 r인 별. 글꼴에 별 글자가 없어 도형으로 그린다. */
+static void star(double x, double y, double r, unsigned color)
+{
+    static const double unit[] = {
+        0,-1, 0.2469,-0.3398, 0.9511,-0.3090, 0.3994,0.1298, 0.5878,0.8090,
+        0,0.42, -0.5878,0.8090, -0.3994,0.1298, -0.9511,-0.3090, -0.2469,-0.3398
+    };
+    double xy[20];
+    for (int i = 0; i < 20; i += 2) {
+        xy[i] = x + unit[i]*r;
+        xy[i+1] = y + unit[i+1]*r;
+    }
+    gfx_polygon(xy,10,color);
+}
+
+/* 난이도 별 다섯 칸. 첫 별의 중심이 (x, y). level개는 채우고 나머지는 속을 비운다. */
+static void stars(double x, double y, double r, int level, unsigned color, unsigned back)
+{
+    for (int i = 0; i < LEVELS; i++) {
+        star(x + i*r*2.4,y,r,color);
+        if (i >= level) star(x + i*r*2.4,y,r*0.62,back);
+    }
+}
+
 static unsigned shade(unsigned color, unsigned percent)
 {
     unsigned r = ((color >> 16) & 255) * percent / 100;
@@ -76,7 +100,8 @@ static void actor(const View *v, int x, int y, unsigned color)
 /* 시작 위치를 알려 줄 다음 회차(0부터). 5초가 지났거나 마지막 회차, 리플레이면 0 */
 static int next_round(const Game *g)
 {
-    if (app.screen == REPLAY || g->tick >= NEXT_START_TICKS || g->round + 1 >= g->m->max)
+    if (app.screen == REPLAY || app.screen == CHOICE || app_replay_done() ||
+        g->tick >= NEXT_START_TICKS || g->round + 1 >= g->m->max)
         return 0;
     return g->round + 1;
 }
@@ -230,8 +255,10 @@ static void hud(const Game *g)
         else
             snprintf(text,sizeof text,"%02d:%02d",left/10%100,left%10*10);
         full_line(62,36,MINT,text,0);
+        /* 선택창에서는 새로 시작할 때의 값(0) */
         int rewinds = app.screen == REPLAY && app.pick >= 1 && app.pick <= LEVELS
-                      ? app.save.rewinds[app.pick-1] : app.save.current;
+                      ? app.save.rewinds[app.pick-1]
+                      : app.screen == CHOICE ? 0 : app.save.current;
         snprintf(text,sizeof text,"REWIND %d        LOOP %d/%d",rewinds,g->round+1,m->max);
         /* 되돌리기 횟수가 아주 커도 화면 밖으로 나가지 않게 오른쪽을 조금 띄운다. */
         gfx_text(1232-gfx_text_width(16,text),56,16,MUTED,text,0);
@@ -251,17 +278,48 @@ static void hud(const Game *g)
 }
 
 /* 안내창은 화면 가운데에 있다. 제목과 문구 묶음을 창의 가로세로 가운데에 둔다. */
-/* right[i]가 있으면 그 줄은 두 열로, 없으면 가운데에 쓴다. */
-static void panel(const char *const *line, const char *const *right, int n)
+/* 화면 가운데의 안내창 바탕 */
+static void frame(void)
 {
     rect(280,197,720,366,0x0d1d2a);
     rect(280,197,720,3,MINT);
+}
+
+/* TIME OVER, CLEAR, REPLAY COMPLETE: 큰 제목과 그 아래 Enter 안내 */
+static void announce(const char *title, double size)
+{
+    frame();
+    full_line(379,size,MINT,title,1);
+    full_line(439,22,INK,"Press to [ENTER]",0);
+}
+
+/* 클리어한 스테이지를 다시 고른 창: 큰 스테이지 번호, 왼쪽을 맞춘 선택지, 아래에 뒤로 */
+static void choice(void)
+{
+    static const char *const item[] = {"[1] CONTINUE", "[2] REPLAY"};
+    frame();
+    char title[24];
+    snprintf(title,sizeof title,"STAGE %d",app.pick);
+    full_line(320,64,MINT,title,1);
+    double width = 0;
+    for (int i = 0; i < 2; i++)
+        if (gfx_text_width(30,item[i]) > width) width = gfx_text_width(30,item[i]);
+    for (int i = 0; i < 2; i++)
+        gfx_text((SCENE_W-width)/2,390+i*48,30,INK,item[i],0);
+    full_line(500,20,MUTED,"[ESC] BACK",0);
+}
+
+/* right[i]가 있으면 그 줄은 두 열(사이에 난이도 별 level[i])로, 없으면 가운데에 쓴다. */
+static void panel(const char *const *line, const char *const *right, const int *level, int n)
+{
+    frame();
     /* 묶음 높이: 제목 18 + 제목과 첫 줄 사이 56 + 줄 간격 32 + 글자 아래 4 */
     double height = 78 + (n-1)*32, top = 197 + (366-height)/2;
     full_line(top+18,24,MINT,"ECHO LOOP",1);
     for (int i = 0; i < n; i++) {
         if (right[i]) {
             gfx_text(420,top+74+i*32,16,INK,line[i],0);
+            stars(480,top+68+i*32,9,level[i],INK,0x0d1d2a);
             gfx_text(690,top+74+i*32,16,INK,right[i],0);
         } else if (line[i][0]) {
             full_line(top+74+i*32,16,INK,line[i],0);
@@ -299,38 +357,33 @@ static void menu(void)
         rewind_panel();
         return;
     }
+    if (app.screen == FAIL || app.screen == CLEAR) {
+        announce(app.screen == FAIL ? "TIME OVER" : "CLEAR",64);
+        return;
+    }
+    if (app_replay_done()) {
+        announce(APP_REPLAY_DONE,56);    /* 긴 제목도 창 안에 */
+        return;
+    }
+    if (app.screen == CHOICE) {
+        choice();
+        return;
+    }
     /* HOME, LOAD는 full_menu()가 그린다. */
     const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
     const char *right[LEVELS+3] = {0};
+    int level[LEVELS+3] = {0};
     char text[LEVELS+1][160], times[LEVELS][32];
     int n = 0;
     switch (app.screen) {
-    case CHOICE:
-        line[n++] = "[1] PLAY FROM LOOP 1";
-        line[n++] = "[2] REPLAY";
-        line[n++] = "";
-        line[n++] = "ESC BACK";
-        break;
-    case FAIL:
-        line[n++] = "TIME OVER";
-        snprintf(text[0],sizeof text[0],"SELECT LOOP 1-%d",app.g.round+1);
-        line[n++] = text[0];
-        line[n++] = "PRESS A NUMBER TO RESTART";
-        line[n++] = "";
-        line[n++] = "ESC STAGES";
-        break;
-    case CLEAR:
-        line[n++] = "STAGE CLEAR";
-        line[n++] = "";
-        line[n++] = "ENTER NEXT STAGE";
-        break;
     case ENDING: {
         long long total = 0;
         line[n++] = "ALL STAGES CLEAR";
         for (int i = 0; i < LEVELS; i++) {
-            snprintf(text[i],sizeof text[i],"%02d  %.16s",i+1,app.maps[i].name);
+            snprintf(text[i],sizeof text[i],"%02d",i+1);
             snprintf(times[i],sizeof times[i],"REWINDS %d",app.save.rewinds[i]);
             right[n] = times[i];
+            level[n] = i+1;
             line[n++] = text[i];
             total += app.save.rewinds[i];
         }
@@ -358,26 +411,23 @@ static void menu(void)
         break;
     default: break;
     }
-    panel(line,right,n);
+    panel(line,right,level,n);
 }
 
-/* 스테이지 한 줄: 번호, 이름, 난이도, 상태, 되돌리기 횟수를 정해진 열에 쓴다. */
+/* 스테이지 한 줄: 번호, 난이도 별, 상태, 되돌리기 횟수를 정해진 열에 쓴다. */
 static void stage_row(int i, double y, int replay)
 {
     const char *status = i < app.save.finished ? "CLEAR" :
         i == app.save.finished && !replay ? "READY" : "LOCKED";
     if (!replay && app.exists && i+1 == app.save.stage) status = "PLAYING";
     unsigned color = strcmp(status,"PLAYING") ? INK : MINT;
-    char num[16], name[20], level[24], times[32];
+    char num[16], times[32];
     snprintf(num,sizeof num,"[%d]",i+1);
-    snprintf(name,sizeof name,"%.16s",app.maps[i].name);
-    snprintf(level,sizeof level,"LEVEL %d",i+1);
     snprintf(times,sizeof times,"REWINDS %d",app.save.rewinds[i]);
-    gfx_text(230,y,22,color,num,0);
-    gfx_text(290,y,22,color,name,0);
-    gfx_text(560,y,22,color,level,0);
-    gfx_text(700,y,22,color,status,0);
-    gfx_text(860,y,22,color,times,0);
+    gfx_text(340,y,22,color,num,0);
+    stars(422,y-8,12,i+1,color,BG);
+    gfx_text(600,y,22,color,status,0);
+    gfx_text(780,y,22,color,times,0);
 }
 
 /* 시작 메뉴, 스테이지 선택, 리플레이 목록은 맵 없이 창 전체를 쓴다. */
@@ -508,7 +558,14 @@ void scene_paint(void)
     rect(0,0,SCENE_W,SCENE_H,BG);
     Game preview = {0};
     const Game *g = &app.g;
-    if (!g->m) {
+    /* 스테이지 선택창 뒤에는 고른 스테이지의 처음 모습을 보여 준다. */
+    int picked = app.screen == CHOICE && app.pick >= 1 && app.pick <= LEVELS &&
+                 app.maps[app.pick-1].w > 0;
+    if (picked) {
+        preview.m = &app.maps[app.pick-1];
+        reset_loop(&preview,0);
+        g = &preview;
+    } else if (!g->m) {
         preview.m = &app.maps[0];
         preview.actor[0] = preview.m->start;
         g = &preview;

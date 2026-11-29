@@ -8,6 +8,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <string.h>
 
 /* 2D 터미널과 2.5D 창이 함께 쓰는 게임 상태와 화면 흐름 */
 App app = {.storage_ok = 1, .pending = '.'};
@@ -75,6 +76,11 @@ void app_message(const char *s, enum Screen next)
     app.screen = NOTICE;
 }
 
+int app_replay_done(void)
+{
+    return app.screen == NOTICE && strcmp(app.notice, APP_REPLAY_DONE) == 0;
+}
+
 static int lower(int c)
 {
     return c >= 0 && c < 256 ? tolower(c) : c;
@@ -120,6 +126,9 @@ static void on_escape(void)
         app.screen = LOAD;
         break;
     default:
+        /* 리플레이 완료 화면은 Enter로만 넘어간다. */
+        if (app_replay_done())
+            break;
         app.prev = app.screen;
         app.screen = QUIT;
         break;
@@ -181,7 +190,8 @@ void app_input(int c)
         }
         break;
     case FAIL:
-        if (c == 'p') {
+        /* Enter와 P는 회차 선택창을 연다. */
+        if (c == 'p' || c == '\n') {
             app.screen = REWIND;
             app.back = FAIL;
             break;

@@ -179,7 +179,7 @@ void session_tick(void)
 
     if (replay) {
         if (app.g.won || app.g.tick >= app.movie.n)
-            app_message(app.g.won && app.g.tick == app.movie.n ? "REPLAY COMPLETE"
+            app_message(app.g.won && app.g.tick == app.movie.n ? APP_REPLAY_DONE
                                                                : "REPLAY RESULT DIFFERS",
                         LOAD);
         return;

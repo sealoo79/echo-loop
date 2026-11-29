@@ -22,6 +22,15 @@ static const char *glyph(wchar_t wc, const char *symbol, const char *fallback)
     return wcwidth(wc) == 1 ? symbol : fallback;
 }
 
+const char *difficulty_stars(int level)
+{
+    static char text[LEVELS * 4];
+    text[0] = '\0';
+    for (int i = 0; i < LEVELS; i++)
+        strcat(text, i < level ? glyph(L'★', "★", "*") : glyph(L'☆', "☆", "-"));
+    return text;
+}
+
 static int plate_on(const Game *g, int j)
 {
     return g->charge[j] >= g->m->required[j];
@@ -170,14 +179,11 @@ static int middle(int ox, size_t width)
     return width < 80 ? ox + (80 - (int)width) / 2 : ox;
 }
 
-/* 되돌리기 창: 가운데 창 안의 맵은 흐리게 두고 전체 회차를 올린다.
-   돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
-static void draw_rewind(const Game *g, int oy, int ox)
+/* 맵 가운데에 창을 연다. 창 안의 맵은 흐리게 둔다. */
+static void draw_window(int oy, int ox)
 {
-    int n = g->m->max, width = n * 11 - 3;     /* "[LOOP 1]" 8칸, 사이 3칸 */
     /* 왼쪽 목록(12칸)을 자르지 않는 폭 */
     int top = oy + 7, bottom = oy + 15, left = ox + 12, right = ox + 67;
-    int y = (top + bottom) / 2, x = ox + (80 - width) / 2;
 
     /* 터미널은 반투명을 쓸 수 없어 창 안의 글자를 흐리게 한다. 색과 선 문자는 그대로 둔다. */
     for (int row = top + 1; row < bottom; row++) {
@@ -197,12 +203,33 @@ static void draw_rewind(const Game *g, int oy, int ox)
     mvaddch(top, right, ACS_URCORNER);
     mvaddch(bottom, left, ACS_LLCORNER);
     mvaddch(bottom, right, ACS_LRCORNER);
-    mvhline(y, x - 1, ' ', width + 2);         /* 번호가 읽히도록 그 줄만 비운다. */
+}
 
+/* 되돌리기 창: 전체 회차. 돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
+static void draw_rewind(const Game *g, int oy, int ox)
+{
+    int n = g->m->max, width = n * 11 - 3;     /* "[LOOP 1]" 8칸, 사이 3칸 */
+    int y = oy + 11, x = ox + (80 - width) / 2;
+
+    draw_window(oy, ox);
+    mvhline(y, x - 1, ' ', width + 2);         /* 번호가 읽히도록 그 줄만 비운다. */
     for (int i = 0; i < n; i++) {
         attrset(COLOR_PAIR(C_WHITE) | (i <= g->round ? A_BOLD : A_DIM));
         mvprintw(y, x + i * 11, "[LOOP %d]", i + 1);
     }
+    attrset(A_NORMAL);
+}
+
+/* 시간 종료 창: 큰 제목(터미널에서는 띄어 쓴 굵은 글자)과 Enter 안내 */
+static void draw_time_over(int oy, int ox)
+{
+    draw_window(oy, ox);
+    attrset(COLOR_PAIR(C_WHITE));
+    for (int row = oy + 9; row <= oy + 13; row++)
+        mvhline(row, middle(ox, 27), ' ', 27);     /* 글자가 읽히도록 가운데를 비운다. */
+    mvaddstr(oy + 12, middle(ox, strlen("Press to [ENTER]")), "Press to [ENTER]");
+    attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
+    mvaddstr(oy + 10, middle(ox, strlen("T I M E   O V E R")), "T I M E   O V E R");
     attrset(A_NORMAL);
 }
 
@@ -251,4 +278,6 @@ void draw_field(const Game *g, const char *hint, int rewinds)
     attrset(A_NORMAL);
     if (app.screen == REWIND)
         draw_rewind(g, oy, ox);
+    else if (app.screen == FAIL)
+        draw_time_over(oy, ox);
 }

@@ -17,6 +17,9 @@ static double panel_box[4];     /* 안내창 바탕의 왼쪽, 위, 오른쪽, �
 static double veil_opacity;     /* 마지막으로 그린 반투명 바탕의 불투명도 */
 static double wall_box[4];      /* 맵 벽이 차지한 왼쪽, 위, 오른쪽, 아래 */
 static int walls_on_list;       /* ELEMENTS 자리에 겹친 벽 꼭짓점 수 */
+static unsigned star_colors[64];    /* 꼭짓점 10개인 도형(별)의 색 */
+static double star_y[64];
+static int star_shapes;
 static unsigned colors[20000], text_colors[128];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
@@ -38,7 +41,12 @@ void gfx_polygon(const double *xy, int n, unsigned color)
             splash_actor_y[i] = xy[1];
         }
     }
-    if (color == 0x0d1d2a) {
+    if (n == 10) {
+        assert(star_shapes < 64);
+        star_y[star_shapes] = xy[1];
+        star_colors[star_shapes++] = color;
+    }
+    if (n == 4 && color == 0x0d1d2a) {
         panel_box[0] = xy[0];
         panel_box[1] = xy[1];
         panel_box[2] = xy[4];
@@ -235,6 +243,52 @@ static int elements_column(void)
     return title > 0 && x < 100 && rows >= 3;
 }
 
+/* 문구가 정확히 s인 글자 가운데 가장 큰 것의 번호, 없으면 -1 */
+static int biggest(const char *s)
+{
+    int found = -1;
+    for (int i = 0; i < texts; i++)
+        if (!strcmp(labels[i], s) && (found < 0 ||
+            text_boxes[i][3] - text_boxes[i][1] > text_boxes[found][3] - text_boxes[found][1]))
+            found = i;
+    return found;
+}
+
+static int copies(const char *s)
+{
+    int n = 0;
+    for (int i = 0; i < texts; i++) n += !strcmp(labels[i], s);
+    return n;
+}
+
+/* 문구가 정확히 s인 글자의 크기와 왼쪽 위치. 없으면 -1 */
+static double size_of(const char *s)
+{
+    int i = biggest(s);
+    return i < 0 ? -1 : (text_boxes[i][3] - text_boxes[i][1]) / 1.25;
+}
+
+static double left_of(const char *s)
+{
+    for (int i = 0; i < texts; i++)
+        if (!strcmp(labels[i], s)) return text_boxes[i][0];
+    return -1;
+}
+
+static double top_of(const char *s)
+{
+    int i = biggest(s);
+    return i < 0 ? -1 : text_boxes[i][1];
+}
+
+/* 색이 color인 별 모양 수 */
+static int star_count(unsigned color)
+{
+    int n = 0;
+    for (int i = 0; i < star_shapes; i++) n += star_colors[i] == color;
+    return n;
+}
+
 static int count(unsigned color)
 {
     int n = 0;
@@ -244,7 +298,7 @@ static int count(unsigned color)
 
 static void paint(const char *name)
 {
-    texts = polygons = logos = walls_on_list = 0;
+    texts = polygons = logos = walls_on_list = star_shapes = 0;
     wall_box[0] = SCENE_W;
     wall_box[1] = SCENE_H;
     wall_box[2] = wall_box[3] = 0;
@@ -356,15 +410,40 @@ int main(void)
     app.g.actor[2] = app.g.m->plate[2];
     paint(NULL);
     assert(count(0x59d8d0) == 1 && count(0xd894ed) == 2);
+    app.pick = 1;
     for (int screen = HOME; screen <= NOTICE; screen++) {
         app.screen = (enum Screen)screen;
         snprintf(app.notice, sizeof app.notice, "MAP CHANGED - stage restarts at loop 1.");
         if (screen == FAIL) app.g.tick = app.g.m->limit;
         else app.g.tick = 0;
         paint(screen == FAIL ? "fail" : screen == LOAD ? "load" : NULL);
-        if (screen == FAIL) {
-            assert(has("TIME OVER") && has("SELECT LOOP 1-3"));
-            assert(has("PRESS A NUMBER TO RESTART"));
+        /* TIME OVER와 CLEAR는 큰 제목과 Enter 안내만 가운데에 */
+        if (screen == FAIL || screen == CLEAR) {
+            const char *title = screen == FAIL ? "TIME OVER" : "CLEAR";
+            assert(color_of(title) && color_of("Press to [ENTER]"));
+            assert(!has("ECHO LOOP") && !has("SELECT LOOP") && !has("STAGE CLEAR"));
+            assert(!has("ENTER NEXT STAGE") && !has("PRESS A NUMBER"));
+            assert(size_of(title) >= 56 && size_of("Press to [ENTER]") < 30);
+            assert(centered(title) && centered("Press to [ENTER]") && middled());
+        }
+        /* 클리어한 스테이지를 다시 고르면 왼쪽을 맞춘 선택지와 뒤로 */
+        if (screen == CHOICE) {
+            assert(!has("ECHO LOOP") && !has("PLAY FROM LOOP"));
+            /* 고른 스테이지 번호를 크게, 그 아래에 선택지와 뒤로 */
+            assert(size_of("STAGE 1") >= 56 && centered("STAGE 1"));
+            assert(top_of("STAGE 1") < top_of("[1] CONTINUE"));
+            assert(top_of("[1] CONTINUE") < top_of("[2] REPLAY"));
+            assert(top_of("[2] REPLAY") < top_of("[ESC] BACK"));
+            /* 뒤 화면도 하던 스테이지(4)가 아니라 고른 스테이지(1)의 처음 모습 */
+            assert(copies("STAGE 1") == 2 && !has("STAGE 4"));
+            assert(has("LOOP 1/2") && has("15:00") && has("REWIND 0"));
+            assert(has("ECHO 1") && !has("ECHO 2") && !has("BOX"));
+            assert(!has("NEXT") && count(0xffd166) == 0);
+            assert(color_of("[1] CONTINUE") && color_of("[2] REPLAY") && centered("[ESC] BACK"));
+            assert(fabs(left_of("[1] CONTINUE") - left_of("[2] REPLAY")) < 0.5);
+            assert(fabs(left_of("[1] CONTINUE") + gfx_text_width(size_of("[1] CONTINUE"), "[1] CONTINUE")/2
+                        - SCENE_W/2.0) < 1);
+            assert(middled());
         }
     }
     /* 시작 메뉴와 스테이지 선택은 맵과 정보 패널 없이 창 전체를 쓴다. */
@@ -440,6 +519,13 @@ int main(void)
     app.screen = ENDING;
     paint("ending");
     assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
+    /* 리플레이 완료: 큰 제목과 Enter 안내만 */
+    app.screen = NOTICE;
+    snprintf(app.notice, sizeof app.notice, "%s", APP_REPLAY_DONE);
+    paint("replay-done");
+    assert(size_of("REPLAY COMPLETE") >= 56 && size_of("Press to [ENTER]") < 30);
+    assert(centered("REPLAY COMPLETE") && centered("Press to [ENTER]") && middled());
+    assert(!has("ECHO LOOP") && !has("ENTER CONTINUE") && !has("ESC QUIT") && !has("NEXT"));
     /* 최하단 상태 안내 줄은 없고, 조작 안내는 게임 화면에서만 보여 준다. */
     static const enum Screen others[] = {CHOICE, CLEAR, ENDING, NOTICE, QUIT, NEWCHECK, BAD};
     for (size_t i = 0; i < sizeof others / sizeof others[0]; i++) {
@@ -464,11 +550,23 @@ int main(void)
         app.screen = LOAD;
         app.back = HOME;
         paint(NULL);
-        assert(column("LEVEL ") == LEVELS && column("REWINDS ") == LEVELS);
+        assert(column("REWINDS ") == LEVELS);
         assert(column("[") == LEVELS);
+        /* 이름과 LEVEL 대신 별 다섯 칸: n번은 n개를 채우고 나머지는 테두리만 */
+        assert(!has("Threshold") && !has("Convergence") && !has("LEVEL "));
+        assert(star_shapes == 25 + 10 && star_count(0x07111d) == 10);
+        assert(star_count(0x76f5d6) == 5);      /* 진행 중인 줄은 초록 */
+        for (int row = 0; row < LEVELS; row++) {
+            int hollow = 0;
+            for (int i = 0; i < star_shapes; i++)
+                hollow += star_colors[i] == 0x07111d &&
+                          fabs(star_y[i] - star_y[0] - row*56) < 20;
+            assert(hollow == LEVELS-1-row);
+        }
         app.screen = ENDING;
         paint(NULL);
         assert(column("REWINDS ") == LEVELS && column("0") == LEVELS);
+        assert(!has("Threshold") && star_shapes == 25 + 10 && star_count(0x0d1d2a) == 10);
         app.g = keep;
         app.screen = screen;
     }
