@@ -233,8 +233,35 @@ static void test_first_stage(void)
     assert(g.won && g.tick == 150);
 }
 
+static void test_power_cycle(void)
+{
+    Map m;
+    assert(read_map(&m, 5));
+    Game g = {.m = &m};
+    reset_loop(&g, 1);
+    g.actor[0] = m.generator;
+    g.actor[1] = m.plate[0];
+    for (int t = 0; t < 40; t++) {
+        step(&g, '.', "k");
+        assert(g.open[0] && g.power_until == 40 && g.ready_at == 60);
+    }
+    step(&g, 'w', "k");
+    assert(!g.charge[0] && g.open[0]);
+    while (g.tick < 60) {
+        step(&g, '.', "k");
+        assert(g.power_until == 40 && g.open[0]);
+    }
+    step(&g, '.', ".");
+    assert(g.open[0] && g.power_until == 40);
+    step(&g, '.', "k");
+    assert(!g.open[0] && g.power_until == 101);
+    reset_loop(&g, 0);
+    assert(!g.power_until && !g.ready_at && !g.open[0]);
+}
+
 int main(void)
 {
+    test_power_cycle();
     test_first_stage();
     test_collision();
     test_round_start();
