@@ -43,6 +43,7 @@ jobs:
       - name: Continue in the GTK window and clear the stage
         shell: xvfb-run -a bash -e {0}
         run: |
+          mkdir -p tests/bin
           ./echoloop-gui &
           game=$!
           window=$(timeout 10 xdotool search --sync --onlyvisible --name '^Echo Loop$' | head -1)
