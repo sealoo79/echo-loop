@@ -137,25 +137,6 @@ static void board(const Game *g)
     for (int i = 0; i < n; i++) tile(g,&v,cells[i].x,cells[i].y);
 }
 
-static const char *hint(void)
-{
-    switch (app.screen) {
-    case PLAY: return "LIVE";
-    case REPLAY: return "REPLAY / ESC BACK";
-    case READY: return "ENTER START / ESC STAGES";
-    case REWIND: return "SELECT LOOP / ESC CANCEL";
-    case FAIL: return "TIME OVER / SELECT LOOP / ESC STAGES";
-    case CHOICE: return "USE A NUMBER TO CHOOSE / ESC BACK";
-    case CLEAR: return "ENTER NEXT STAGE / ESC QUIT";
-    case ENDING: return "ENTER EXIT";
-    case NOTICE: return "ENTER CONTINUE / ESC QUIT";
-    case QUIT: return "Y QUIT / N CANCEL";
-    case NEWCHECK: return "Y NEW GAME / N CANCEL";
-    case BAD: return "Y NEW GAME / N QUIT";
-    default: return "";
-    }
-}
-
 /* 조작 안내는 게임 화면에서만 보여 준다. 다른 창에서는 키의 뜻이 다르다. */
 static int in_game(void)
 {
@@ -173,23 +154,22 @@ static void full_line(double y, double size, unsigned color, const char *text, i
 static void hud(const Game *g)
 {
     char text[160];
-    gfx_text(40,48,28,INK,"ECHO LOOP",1);
-    gfx_text(42,76,12,MUTED,"TIME-LOOP PUZZLE",0);
     if (g) {
         const Map *m = g->m;
-        snprintf(text,sizeof text,"STAGE %02d / %.47s",m->id,m->name);
-        gfx_text(275,43,15,INK,text,0);
-        snprintf(text,sizeof text,"LOOP %d/%d",g->round+1,m->max);
-        gfx_text(900,43,17,MUTED,text,0);
+        /* 왼쪽 스테이지 번호, 가운데 남은 시간(초:1/100초), 오른쪽 되돌리기와 회차 */
+        snprintf(text,sizeof text,"STAGE %d",m->id);
+        gfx_text(40,56,28,INK,text,1);
         int left = m->limit-g->tick;
         if (left < 0) left = 0;
         if (left > m->limit) left = m->limit;
-        snprintf(text,sizeof text,"TIME %04.1fs",left/10.0);
-        gfx_text(1080,43,17,MINT,text,0);
+        /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
+        snprintf(text,sizeof text,"%02d:%02d",left/10%100,left%10*10);
+        full_line(62,36,MINT,text,0);
         int rewinds = app.screen == REPLAY && app.pick >= 1 && app.pick <= LEVELS
                       ? app.save.rewinds[app.pick-1] : app.save.current;
-        snprintf(text,sizeof text,"REWIND %d",rewinds);
-        gfx_text(900,76,15,MUTED,text,0);
+        snprintf(text,sizeof text,"REWIND %d     LOOP %d/%d",rewinds,g->round+1,m->max);
+        /* 되돌리기 횟수가 아주 커도 화면 밖으로 나가지 않게 오른쪽을 조금 띄운다. */
+        gfx_text(1232-strlen(text)*16*0.6,56,16,MUTED,text,0);
         rect(40,98,1200,2,LINE);
         if (m->limit > 0) rect(40,98,1200.0*left/m->limit,2,MINT);
         gfx_text(40,551,13,MUTED,"PLATES",1);
@@ -216,18 +196,18 @@ static void hud(const Game *g)
         }
     }
     rect(40,524,1200,1,LINE);
-    gfx_text(900,551,13,MUTED,"LEGEND",1);
+    gfx_text(900,551,13,MUTED,"ELEMENTS",1);
     gfx_text(920,579,15,INK,"PLAYER",0);
     gfx_text(920,607,15,MINT,"EXIT FLAG",0);
     rect(900,568,10,10,INK);
     rect(900,596,10,10,MINT);
-    for (int i = 0; i < ROUNDS-1; i++) {
+    /* 이 스테이지에 나올 수 있는 Echo만 (최대 회차 - 1) */
+    for (int i = 0; g && i < g->m->max-1 && i < ROUNDS-1; i++) {
         snprintf(text,sizeof text,"ECHO %d",i+1);
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
     if (in_game())
-        full_line(687,17,INK,"MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC",0);
-    full_line(714,14,MUTED,hint(),0);
+        full_line(687,17,INK,"[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES",0);
 }
 
 /* 안내창은 화면 가운데에 있다. 제목과 문구 묶음을 창의 가로세로 가운데에 둔다. */
