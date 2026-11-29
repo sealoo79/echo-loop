@@ -147,11 +147,12 @@ static void board(const Game *g)
     const Map *m = g->m;
     double width = m->w + 0.62*m->h;
     double height = 0.24*m->w + 0.54*m->h + 1.5;
-    double scale = 1160/width;
-    if (scale > 370/height) scale = 370/height;
-    if (scale > 36) scale = 36;
-    View v = {scale, 640-(m->w-0.62*m->h)*scale/2,
-              132+1.15*scale+(370-height*scale)/2};
+    /* 상단 선(y 100)과 하단 선(y 660) 사이, 왼쪽 ELEMENTS를 가리지 않는 크기 */
+    double scale = 1080/width;
+    if (scale > 500/height) scale = 500/height;
+    if (scale > 40) scale = 40;
+    View v = {scale, SCENE_W/2.0-(m->w-0.62*m->h)*scale/2,
+              130+1.15*scale+(500-height*scale)/2};
     block(&v,0,0,m->w,m->h,-0.25,-0.02,0x284655);
     Cell cells[60*18];
     int n = 0;
@@ -185,6 +186,31 @@ static void full_line(double y, double size, unsigned color, const char *text, i
     gfx_text((SCENE_W - gfx_text_width(size,text)) / 2, y, size, color, text, bold);
 }
 
+/* ELEMENTS 한 줄: 색 네모와 이름. y를 다음 줄로 옮긴다. */
+static void element(int *y, unsigned color, const char *name)
+{
+    rect(40,*y-11,10,10,color);
+    gfx_text(60,*y,15,color,name,0);
+    *y += 24;
+}
+
+/* 맵 영역 왼쪽 위에 세로로 쓰는 범례. 이 스테이지에 나오는 것만 보여 준다. */
+static void elements(const Game *g)
+{
+    gfx_text(40,128,13,MUTED,"ELEMENTS",1);
+    int y = 156;
+    element(&y,INK,"PLAYER");
+    /* 이 스테이지에 나올 수 있는 Echo만 (최대 회차 - 1) */
+    for (int i = 0; g && i < g->m->max-1 && i < ROUNDS-1; i++) {
+        char name[16];
+        snprintf(name,sizeof name,"ECHO %d",i+1);
+        element(&y,echo_color[i],name);
+    }
+    element(&y,MINT,"EXIT FLAG");
+    if (g && g->m->nb) element(&y,BOX,"BOX");
+    if (g && next_round(g)) element(&y,NEXT_START,"NEXT START");
+}
+
 static void hud(const Game *g)
 {
     char text[160];
@@ -211,49 +237,9 @@ static void hud(const Game *g)
         gfx_text(1232-gfx_text_width(16,text),56,16,MUTED,text,0);
         rect(40,98,1200,2,LINE);
         if (m->limit > 0) rect(40,98,1200.0*left/m->limit,2,MINT);
-        gfx_text(40,551,13,MUTED,"PLATES",1);
-        gfx_text(490,551,13,MUTED,"GATES",1);
-        int used[PLATES] = {0};
-        for (int p = 0; p < m->np; p++) {
-            int on = g->charge[p] >= m->required[p];
-            snprintf(text,sizeof text,"%c %-3s > %c",'a'+p,on ? "ON" : "OFF",'A'+m->gate[p]);
-            gfx_text(40+(p%2)*200,580+(p/2)*28,16,on ? MINT : 0xc59159,text,0);
-            used[m->gate[p]] = 1;
-        }
-        for (int y = 0; y < m->h; y++) {
-            for (int x = 0; x < m->w; x++) {
-                char c = m->tile[y][x];
-                if (c >= 'A' && c < 'A'+PLATES) used[c-'A'] = 1;
-            }
-        }
-        int row = 0;
-        for (int d = 0; d < PLATES; d++) {
-            if (!used[d]) continue;
-            snprintf(text,sizeof text,"%c %s",'A'+d,g->open[d] ? "OPEN" : "CLOSED");
-            gfx_text(490+(row%2)*180,580+(row/2)*28,16,g->open[d] ? MINT : 0xe49a88,text,0);
-            row++;
-        }
     }
-    rect(40,524,1200,1,LINE);
-    gfx_text(900,551,13,MUTED,"ELEMENTS",1);
-    gfx_text(920,579,15,INK,"PLAYER",0);
-    gfx_text(920,607,15,MINT,"EXIT FLAG",0);
-    rect(900,568,10,10,INK);
-    rect(900,596,10,10,MINT);
-    if (g && g->m->nb) {
-        gfx_text(920,635,15,BOX,"BOX",0);
-        rect(900,624,10,10,BOX);
-    }
-    if (g && next_round(g)) {
-        int y = g->m->nb ? 663 : 635;
-        gfx_text(920,y,15,NEXT_START,"NEXT START",0);
-        rect(900,y-11,10,10,NEXT_START);
-    }
-    /* 이 스테이지에 나올 수 있는 Echo만 (최대 회차 - 1) */
-    for (int i = 0; g && i < g->m->max-1 && i < ROUNDS-1; i++) {
-        snprintf(text,sizeof text,"ECHO %d",i+1);
-        gfx_text(1080,573+i*22,13,echo_color[i],text,0);
-    }
+    rect(40,660,1200,1,LINE);
+    elements(g);
     if (in_game()) {
         /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
         /* 글자 간격이 좁은 글꼴이라 항목 사이를 넓게 띄운다. */
@@ -268,10 +254,10 @@ static void hud(const Game *g)
 /* right[i]가 있으면 그 줄은 두 열로, 없으면 가운데에 쓴다. */
 static void panel(const char *const *line, const char *const *right, int n)
 {
-    rect(280,142,720,366,0x0d1d2a);
-    rect(280,142,720,3,MINT);
+    rect(280,197,720,366,0x0d1d2a);
+    rect(280,197,720,3,MINT);
     /* 묶음 높이: 제목 18 + 제목과 첫 줄 사이 56 + 줄 간격 32 + 글자 아래 4 */
-    double height = 78 + (n-1)*32, top = 142 + (366-height)/2;
+    double height = 78 + (n-1)*32, top = 197 + (366-height)/2;
     full_line(top+18,24,MINT,"ECHO LOOP",1);
     for (int i = 0; i < n; i++) {
         if (right[i]) {
@@ -289,7 +275,7 @@ static void rewind_panel(void)
 {
     if (!app.g.m) return;
     int n = app.g.m->max < ROUNDS ? app.g.m->max : ROUNDS;
-    double size = 32, gap = 40, width = (n-1)*gap, wide[ROUNDS];
+    double size = 32, gap = 28, width = (n-1)*gap, wide[ROUNDS];
     char text[ROUNDS][24];
     for (int i = 0; i < n; i++) {
         snprintf(text[i],sizeof text[i],"[LOOP %d]",i+1);
@@ -297,10 +283,11 @@ static void rewind_panel(void)
         width += wide[i];
     }
     double x = (SCENE_W-width)/2;
-    gfx_veil(120,182,1040,260,0x0d1d2a,0.8);
-    rect(120,182,1040,3,MINT);
+    /* 맵 가운데(화면 가운데)에, 왼쪽 ELEMENTS 목록은 덮지 않는 폭 */
+    gfx_veil(190,250,900,260,0x0d1d2a,0.8);
+    rect(190,250,900,3,MINT);
     for (int i = 0; i < n; i++) {
-        gfx_text(x,323,size,i <= app.g.round ? INK : GRAY,text[i],0);
+        gfx_text(x,391,size,i <= app.g.round ? INK : GRAY,text[i],0);
         x += wide[i] + gap;
     }
 }
