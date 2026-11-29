@@ -230,7 +230,14 @@ int main(void)
     /* 안내창의 문구는 화면 가운데에 맞춘다. */
     app.screen = READY;
     paint("ready");
-    assert(centered("ENTER START / ESC STAGES") && centered("[WASD] MOVE") && middled());
+    assert(centered("[ENTER] START") && centered("[WASD] MOVE"));
+    assert(!has("20:00") && !has("ENTER START / ESC STAGES"));
+    assert(count(0x0d1d2a) == 0 && count(0xf1f5f6) == 1);
+    assert(has("PLATES") && has("GATES") && has("ELEMENTS"));
+    app_input('\n');
+    assert(app.screen == PLAY && app.g.tick == 0);
+    paint(NULL);
+    assert(centered("20:00") && count(0x0d1d2a) == 0);
     app.screen = REWIND;
     paint("rewind");
     assert(centered("REWIND") && centered("SELECT LOOP") && centered("ESC CANCEL") && middled());

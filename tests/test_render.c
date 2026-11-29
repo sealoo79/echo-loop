@@ -215,6 +215,21 @@ int main(void)
     capture();
     assert(screen_has("TIME OVER / RESTART: SELECT LOOP 1-3 / ESC STAGES"));
 
+    /* 대기 중에는 맵을 가리지 않고 시간 대신 시작 키를 상단에 표시한다. */
+    reset_loop(&app.g, 0);
+    app.screen = READY;
+    app.storage_ok = 1;
+    app_paint();
+    capture();
+    assert(find("[ENTER] START", &col) == 0 && col == (80 - 13) / 2);
+    assert(!screen_has("15:00") && screen_has("PLATES") && screen_has("PLAYER"));
+    assert(pair_at(app.g.actor[0], app.g.m) == cp);
+    app_input('\n');
+    assert(app.screen == PLAY && app.g.tick == 0);
+    app_paint();
+    capture();
+    assert(find("15:00", &col) == 0 && col == (80 - 5) / 2);
+
     endwin();
     delscreen(scr);
     fclose(out);

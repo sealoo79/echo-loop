@@ -198,7 +198,10 @@ static void hud(const Game *g)
         if (left < 0) left = 0;
         if (left > m->limit) left = m->limit;
         /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
-        snprintf(text,sizeof text,"%02d:%02d",left/10%100,left%10*10);
+        if (app.screen == READY)
+            snprintf(text,sizeof text,"[ENTER] START");
+        else
+            snprintf(text,sizeof text,"%02d:%02d",left/10%100,left%10*10);
         full_line(62,36,MINT,text,0);
         int rewinds = app.screen == REPLAY && app.pick >= 1 && app.pick <= LEVELS
                       ? app.save.rewinds[app.pick-1] : app.save.current;
@@ -270,7 +273,7 @@ static void panel(const char *const *line, int n)
 
 static void menu(void)
 {
-    if (app.screen == PLAY || app.screen == REPLAY) return;
+    if (app.screen == PLAY || app.screen == REPLAY || app.screen == READY) return;
     /* HOME, LOAD는 full_menu()가 그린다. */
     const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
     char text[LEVELS+1][160];
@@ -281,9 +284,6 @@ static void menu(void)
         line[n++] = "[2] REPLAY";
         line[n++] = "";
         line[n++] = "ESC BACK";
-        break;
-    case READY:
-        line[n++] = "ENTER START / ESC STAGES";
         break;
     case REWIND:
     case FAIL:
