@@ -16,8 +16,15 @@ void gfx_polygon(const double *xy, int n, unsigned color);
 /* 왼쪽 위 (x, y), 크기 w × h인 사각형 안을 채우는 타원 */
 void gfx_oval(double x, double y, double w, double h, unsigned color);
 
-/* (x, y)는 첫 글자의 기준선 왼쪽 끝. bold면 제목용 굵은 글꼴, 아니면 고정폭 글꼴 */
+/* 뒤가 비치는 사각형. opacity는 0(투명)에서 1(불투명) 사이 */
+void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity);
+
+/* (x, y)는 첫 글자의 기준선 왼쪽 끝. 글자는 모두 STAGE 표시와 같은 굵은 sans 글꼴이다.
+   bold 값은 글꼴을 바꾸지 않는다. */
 void gfx_text(double x, double y, double size, unsigned color, const char *s, int bold);
+
+/* 같은 글꼴로 그렸을 때 s의 폭. 가운데·오른쪽 정렬에 쓴다. */
+double gfx_text_width(double size, const char *s);
 
 /* 시작 로고를 가로세로 비율에 맞춰 그린다. opacity는 0~1. 창이 구현한다. */
 void gfx_logo(double x, double y, double w, double h, double opacity);

@@ -49,12 +49,36 @@ void gfx_oval(double x, double y, double w, double h, unsigned color)
     cairo_fill(canvas);
 }
 
+void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    cairo_set_source_rgba(canvas, ((color >> 16) & 255) / 255.0,
+                          ((color >> 8) & 255) / 255.0, (color & 255) / 255.0, opacity);
+    cairo_rectangle(canvas, x, y, w, h);
+    cairo_fill(canvas);
+}
+
+/* 모든 글자는 왼쪽 위 STAGE 표시와 같은 굵은 sans 글꼴을 쓴다. */
+static void use_font(double size)
+{
+    cairo_select_font_face(canvas, "sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(canvas, size);
+}
+
+double gfx_text_width(double size, const char *s)
+{
+    cairo_text_extents_t extents;
+    use_font(size);
+    cairo_text_extents(canvas, s, &extents);
+    return extents.x_advance;
+}
+
 void gfx_text(double x, double y, double size, unsigned color, const char *s, int bold)
 {
+    (void)bold;
     set_color(color);
-    cairo_select_font_face(canvas, bold ? "sans" : "monospace", CAIRO_FONT_SLANT_NORMAL,
-                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(canvas, size);
+    use_font(size);
     cairo_move_to(canvas, x, y);
     cairo_show_text(canvas, s);
     cairo_new_path(canvas);

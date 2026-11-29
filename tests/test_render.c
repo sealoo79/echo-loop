@@ -204,6 +204,41 @@ int main(void)
     capture();
     assert(screen_has(" A  OPEN"));
 
+    /* 되돌리기 화면: 시간 자리에 PAUSE, 맵을 가리는 큰 창 가운데에 전체 회차 */
+    Game rg = {.m = &m};
+    reset_loop(&rg, 1);
+    app.g = rg;
+    app.screen = REWIND;
+    app.back = PLAY;
+    app.storage_ok = 1;
+    app_paint();
+    capture();
+    int rc;
+    assert(find("PAUSE", &rc) == 0 && rc == (80 - 5) / 2);
+    assert(!screen_has("SELECT LOOP") && !screen_has("14:"));
+    /* 이 화면의 Esc는 취소 */
+    assert(screen_has("[ESC] CANCEL") && !screen_has("[ESC] STAGES"));
+    int ry = find("[LOOP 1]   [LOOP 2]   [LOOP 3]", &rc);
+    assert(ry == 11 && rc == (80 - 30) / 2);
+    /* 돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
+    assert(!(mvinch(ry, rc + 1) & A_DIM) && !(mvinch(ry, rc + 12) & A_DIM));
+    assert(mvinch(ry, rc + 23) & A_DIM);
+    /* 창은 가운데에 두고, 그 안의 맵은 흐리게 비친다. */
+    assert((mvinch(7, 12) & A_ALTCHARSET) && (mvinch(15, 67) & A_ALTCHARSET));
+    assert(screen_has("PLATES"));
+    assert(rows[by][bx] != ' ' && (mvinch(by, bx) & A_DIM) && !(mvinch(by, bx) & A_BOLD));
+    assert(rows[by + 1][bx + 1] != ' ' && (mvinch(by + 1, bx + 1) & A_DIM));
+    reset_loop(&app.g, 0);
+    app_paint();
+    capture();
+    assert(!(mvinch(ry, rc + 1) & A_DIM) && (mvinch(ry, rc + 12) & A_DIM));
+    reset_loop(&app.g, 2);      /* 마지막 회차에서 시간이 끝난 뒤 */
+    app.back = FAIL;
+    app_paint();
+    capture();
+    assert(!(mvinch(ry, rc + 23) & A_DIM));
+    app.back = HOME;
+
     /* 마지막 회차를 O로 끝내면 시간 종료와 재시작 선택을 함께 표시한다. */
     app.g = g;
     app.save.stage = 1;

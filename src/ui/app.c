@@ -206,8 +206,7 @@ void app_paint(void)
         hint = "ENTER START   /   ESC STAGES";
         break;
     case REWIND:
-        snprintf(buf, sizeof buf, "SELECT LOOP 1-%d   /   ESC CANCEL", app.g.round + 1);
-        hint = buf;
+        hint = "";      /* 회차 선택 창은 draw_field()가 가운데에 그린다. */
         break;
     case FAIL:
         snprintf(buf, sizeof buf, "TIME OVER / RESTART: SELECT LOOP 1-%d / ESC STAGES", app.g.round + 1);
