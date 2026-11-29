@@ -58,13 +58,15 @@ static void check_home(int h, int w)
     int col, title = find("E C H O   L O O P", &col);
     assert(title >= 0 && col == (w - 17) / 2);
     int first = find("[1]  NEW GAME", &col), last = find("[4]  REPLAY", NULL);
-    int foot = find("ESC QUIT", NULL);
-    assert(first > title && last > first && foot > last && foot < h - 1);
+    assert(first > title && last > first && last < h - 1);
+    /* 부제와 아래 설명 줄은 없다. */
+    assert(find("A time-loop", NULL) < 0 && find("Hold a plate", NULL) < 0);
+    assert(find("Use a number", NULL) < 0);
     assert(col > 1 && col + 13 < w - 1);
     assert(corner(0, 0) && corner(0, w - 1) && corner(h - 1, 0) && corner(h - 1, w - 1));
     /* 큰 터미널에서는 메뉴가 80x24 영역보다 넓게 퍼진다. */
     if (h >= 40)
-        assert(title < (h - 24) / 2 + 3 && foot > (h - 24) / 2 + 21);
+        assert(title < (h - 24) / 2 + 3 && last - first >= 8);
 }
 
 int main(void)
@@ -89,19 +91,23 @@ int main(void)
 
     app.back = HOME;
     paint(LOAD, 50, 160);
-    int col, top = find("STAGE SELECT", &col);
-    assert(top >= 0 && col == (160 - 12) / 2);
+    int col, top = find("E C H O   L O O P", &col);
+    assert(top >= 0 && col == (160 - 17) / 2);
+    assert(find("STAGE SELECT", NULL) < 0 && find("Use a number", NULL) < 0);
     /* 맵 이름과 LEVEL 대신 난이도 별. 별을 쓸 수 없는 환경(C 로캘)에서는 *와 - */
     int r1 = find("[1]  *----", NULL), r5 = find("[5]  *****", NULL);
     assert(r1 > top && r5 - r1 >= 8);
     assert(strstr(rows[r1], "CLEAR") && strstr(rows[find("[3]  ***--", NULL)], "PLAYING"));
     assert(strstr(rows[find("[4]  ****-", NULL)], "LOCKED"));
     assert(find("Threshold", NULL) < 0 && find("LEVEL", NULL) < 0);
-    assert(find("ESC BACK", NULL) > r5);
+    assert(find("ESC BACK", NULL) < 0);
 
     app.back = REPLAY;
     paint(LOAD, 30, 100);
-    assert(find("REPLAY ARCHIVE", NULL) >= 0);
+    /* 리플레이 목록에도 부제와 안내 줄은 없다. */
+    assert(find("[1]  *----", NULL) >= 0);
+    assert(find("REPLAY ARCHIVE", NULL) < 0 && find("Use a number", NULL) < 0);
+    assert(find("ESC BACK", NULL) < 0);
     assert(strstr(rows[find("[3]  ***--", NULL)], "LOCKED"));
     assert(corner(29, 99));
 
@@ -109,6 +115,22 @@ int main(void)
     paint(ENDING, 24, 80);
     assert(find("01  *----", NULL) >= 0 && find("05  *****", NULL) >= 0);
     assert(find("Convergence", NULL) < 0);
+
+    /* 시작 메뉴에서 연 종료 확인은 흰 글씨의 질문 하나만 */
+    app.prev = HOME;
+    paint(QUIT, 40, 120);
+    const char *quit = "Q U I T ?   ( Y / N )";
+    int qy = find(quit, &col);
+    assert(qy == 40 / 2 && col == (120 - (int)strlen(quit)) / 2);
+    assert((mvinch(qy, col) & A_BOLD) && PAIR_NUMBER(mvinch(qy, col) & A_COLOR) == 2);
+    for (int y = 0; y < 40; y++)
+        if (y != qy)
+            assert(strspn(rows[y], " ") == 120);
+    assert(!corner(0, 0) && !corner(39, 119));
+    /* 다른 화면에서 연 종료 확인은 전과 같다. */
+    app.prev = ENDING;
+    paint(QUIT, 40, 120);
+    assert(find("QUIT? (Y/N)", NULL) >= 0 && !corner(0, 0));
 
     /* 메뉴가 아닌 화면은 지금처럼 가운데 80x24 영역만 쓴다. */
     paint(NEWCHECK, 40, 120);

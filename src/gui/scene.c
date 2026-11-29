@@ -435,13 +435,16 @@ static void full_menu(void)
 {
     const char *item[4];
     int n = 0, stages = app.screen == LOAD, replay = app.back == REPLAY;
+    int quit = app_quit_on_home();
 
     rect(0,0,SCENE_W,SCENE_H,BG);
+    if (quit) {
+        full_line(404,64,INK,"QUIT? (Y/N)",1);    /* 종료 확인은 질문만 */
+        return;
+    }
     rect(60,60,SCENE_W-120,3,MINT);
     rect(60,SCENE_H-63,SCENE_W-120,1,LINE);
     full_line(150,56,INK,"ECHO LOOP",1);
-    full_line(200,20,MUTED,stages ? (replay ? "REPLAY ARCHIVE" : "STAGE SELECT")
-                                    : "A TIME-LOOP PUZZLE",0);
     if (stages) {
         for (int i = 0; i < LEVELS; i++)
             stage_row(i,430 - 56*(LEVELS-1)/2 + i*56,replay);
@@ -460,10 +463,6 @@ static void full_menu(void)
         for (int i = 0; i < n; i++)
             gfx_text((SCENE_W - width) / 2, y + i * 64, 30, INK, item[i], 0);
     }
-    if (!stages)
-        full_line(640,17,MUTED,"Hold a plate in one loop. Let your Echo hold it in the next.",0);
-    full_line(670,17,MUTED,stages ? "Use a number to choose.   ESC BACK"
-                                  : "Use a number to choose.   ESC QUIT",0);
 }
 
 static Point logo_point(double x, double y, double z)
@@ -549,7 +548,7 @@ void scene_paint(void)
         splash();
         return;
     }
-    if (app.screen == HOME || app.screen == LOAD) {
+    if (app.screen == HOME || app.screen == LOAD || app_quit_on_home()) {
         full_menu();
         if (!app.storage_ok)
             full_line(746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
