@@ -271,6 +271,13 @@ int main(void)
     capture();
     assert(screen_has("STARTING 50%") && screen_has("E C H O   L O O P"));
     assert(!screen_has("SKIP") && !screen_has("PLATES"));
+    /* 게이지 영역을 제외한 로고 안에서도 문자 블록이 이동한다. */
+    char logo_before[12][81];
+    memcpy(logo_before,rows,sizeof logo_before);
+    app.splash_elapsed = 700;
+    app_paint();
+    capture();
+    assert(memcmp(logo_before,rows,sizeof logo_before) != 0);
     app.splash_elapsed = APP_SPLASH_MS;
     app_paint();
     capture();

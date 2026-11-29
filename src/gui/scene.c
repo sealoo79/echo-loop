@@ -429,15 +429,79 @@ static void full_menu(void)
                                   : "Use a number to choose.   ESC QUIT",0);
 }
 
+static Point logo_point(double x, double y, double z)
+{
+    return (Point){640 + (x-y)*65,105 + (x+y)*32.5-z*65};
+}
+
+static void logo_block(double x, double y, double w, double h,
+                       double bottom, double top, unsigned color)
+{
+    quad(logo_point(x,y+h,top),logo_point(x+w,y+h,top),
+         logo_point(x+w,y+h,bottom),logo_point(x,y+h,bottom),shade(color,68));
+    quad(logo_point(x+w,y,top),logo_point(x+w,y+h,top),
+         logo_point(x+w,y+h,bottom),logo_point(x+w,y,bottom),shade(color,48));
+    quad(logo_point(x,y,top),logo_point(x+w,y,top),
+         logo_point(x+w,y+h,top),logo_point(x,y+h,top),color);
+}
+
+/* 2번 로고의 미로와 세 블록을 개별 도형으로 그려 경로를 따라 이동시킨다. */
+static void moving_logo(int elapsed)
+{
+    static const Pos path[] = {
+        {0,0},{1,0},{2,0},{3,0},{3,1},{3,2},
+        {3,3},{2,3},{1,3},{0,3},{0,2},{0,1}
+    };
+    static const unsigned colors[] = {0xf1f5f6,0x59d8d0,0xd894ed};
+    Point pos[3];
+    double phase[3];
+    for (int i = 0; i < 3; i++) {
+        double advance = (elapsed-250-i*230)/250.0;
+        if (advance < 0) advance = 0;
+        if (advance > 9-i*3) advance = 9-i*3;
+        int from = (int)advance;
+        phase[i] = advance-from;
+        Pos a = path[from], b = path[(from+1)%12];
+        pos[i] = (Point){a.x + (b.x-a.x)*phase[i],a.y + (b.y-a.y)*phase[i]};
+    }
+    logo_block(0,0,4,4,-0.28,-0.02,0x2c8271);
+    for (int depth = 0; depth <= 6; depth++) {
+        for (int y = 0; y < 4; y++) {
+            int x = depth-y;
+            if (x < 0 || x >= 4) continue;
+            if (x == 0 || y == 0 || x == 3 || y == 3) {
+                double rise = (elapsed-(x+y)*45)/350.0;
+                if (rise < 0) rise = 0;
+                if (rise > 1) rise = 1;
+                logo_block(x+0.02,y+0.02,0.96,0.96,-0.02,0.02+rise*0.03,0xd4e4e9);
+            } else {
+                logo_block(x+0.02,y+0.02,0.96,0.96,0,0.60,0x65cfa9);
+            }
+            for (int i = 2; i >= 0; i--) {
+                int cell_x = (int)(pos[i].x+0.5), cell_y = (int)(pos[i].y+0.5);
+                if (cell_x != x || cell_y != y) continue;
+                double lift = phase[i] < 0.5 ? phase[i] : 1-phase[i];
+                logo_block(pos[i].x+0.20,pos[i].y+0.20,0.60,0.60,
+                           0.05+lift*0.12,0.85+lift*0.12,colors[i]);
+            }
+        }
+    }
+}
+
 static void splash(void)
 {
     int elapsed = app.splash_elapsed;
     int percent = elapsed >= APP_SPLASH_MS ? 100 : elapsed * 100 / APP_SPLASH_MS;
-    double reveal = elapsed < 800 ? elapsed / 800.0 : 1;
-    double scale = 0.92 + reveal * 0.08;
     rect(0,0,SCENE_W,SCENE_H,0x030319);
-    gfx_logo((SCENE_W - 880*scale)/2,36 + (1-reveal)*20,
-             880*scale,496*scale,reveal);
+    /* 원본의 글자는 유지하고, 위쪽 미로는 움직이는 도형으로 대체한다. */
+    gfx_logo(200,36,880,496,1);
+    if (elapsed < APP_SPLASH_MS) {
+        rect(200,36,880,355,0x030319);
+        moving_logo(elapsed);
+        /* 마지막 300ms에 선택한 원본 로고로 부드럽게 정착한다. */
+        if (elapsed > APP_SPLASH_MS-300)
+            gfx_logo(200,36,880,496,(elapsed-(APP_SPLASH_MS-300))/300.0);
+    }
     /* 칸마다 차는 게이지와 그 위를 이동하는 작은 플레이어 블록 */
     for (int i = 0; i < 20; i++)
         rect(440+i*20,572,16,12,i < percent/5 ? MINT : LINE);

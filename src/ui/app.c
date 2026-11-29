@@ -149,23 +149,27 @@ static void paint_menu(void)
 
 static void paint_splash(void)
 {
-    static const char *logo[] = {
-        "        _________",
-        "       /__/__/ /|",
-        "      /__/__/ / |",
-        "      |  []  | /",
-        "      |______|/",
-        "",
-        "E C H O   L O O P"
+    static const Pos path[] = {
+        {0,0},{1,0},{2,0},{3,0},{3,1},{3,2},
+        {3,3},{2,3},{1,3},{0,3},{0,2},{0,1}
     };
     int elapsed = app.splash_elapsed;
     int percent = elapsed >= APP_SPLASH_MS ? 100 : elapsed * 100 / APP_SPLASH_MS;
-    int shown = elapsed < 700 ? elapsed / 100 + 1 : 7;
-    for (int i = 0; i < shown; i++) {
-        attrset(COLOR_PAIR(i % 3 == 0 ? 3 : 1) | A_BOLD);
-        line(5+i,logo[i]);
-    }
     int oy = (LINES-24)/2, ox = (COLS-40)/2;
+    attrset(COLOR_PAIR(8));
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++)
+            mvaddstr(oy+4+x+y,COLS/2+(x-y)*3-1,"/_/");
+    for (int i = 2; i >= 0; i--) {
+        int index = (elapsed-250-i*230)/250;
+        if (index < 0) index = 0;
+        if (index > 9-i*3) index = 9-i*3;
+        Pos p = path[index];
+        attrset(COLOR_PAIR(i == 0 ? 2 : i == 1 ? 1 : 3) | A_BOLD);
+        mvaddstr(oy+4+p.x+p.y,COLS/2+(p.x-p.y)*3-1,"[]");
+    }
+    attrset(COLOR_PAIR(1) | A_BOLD);
+    line(12,"E C H O   L O O P");
     for (int i = 0; i < 20; i++) {
         attrset(COLOR_PAIR(i < percent/5 ? 6 : 8));
         mvaddstr(oy+16,ox+2*i,"# ");
