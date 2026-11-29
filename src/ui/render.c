@@ -45,7 +45,10 @@ static void draw_status(const Game *g, int oy, int ox, int rewinds)
     attrset(COLOR_PAIR(C_CYAN) | A_BOLD);
     mvprintw(oy, ox, "STAGE %d", m->id);
     /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
-    snprintf(text, sizeof text, "%02d:%02d", left / 10 % 100, left % 10 * 10);
+    if (app.screen == READY)
+        snprintf(text, sizeof text, "[ENTER] START");
+    else
+        snprintf(text, sizeof text, "%02d:%02d", left / 10 % 100, left % 10 * 10);
     mvaddstr(oy, ox + (80 - (int)strlen(text)) / 2, text);
     attrset(COLOR_PAIR(C_CYAN));
     snprintf(text, sizeof text, "REWIND %d     LOOP %d/%d", rewinds, g->round + 1, m->max);
