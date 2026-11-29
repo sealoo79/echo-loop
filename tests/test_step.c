@@ -45,6 +45,80 @@ static void test_collision(void)
     }
 }
 
+/* 시작 위치를 따로 적은 회차만 그곳에서, 나머지는 @에서 시작한다. */
+static void test_round_start(void)
+{
+    Map map = puzzle;
+    map.round_start[1] = (Pos){1, 3};
+    Game g = {.m = &map};
+    reset_loop(&g, 2);
+    expect_pos(g.actor[0], 1, 1);
+    expect_pos(g.actor[1], 1, 3);
+    expect_pos(g.actor[2], 1, 1);
+
+    /* 2회차의 플레이어와 3회차의 2번 Echo는 같은 곳에서 출발한다. */
+    reset_loop(&g, 1);
+    expect_pos(g.actor[1], 1, 3);
+    step(&g, 'd', ".");
+    expect_pos(g.actor[1], 2, 3);
+}
+
+/* 상자: K로 들고 놓는다. 들고 있으면 함께 움직이고, 놓인 상자는 발판을 누른다. */
+static void test_box(void)
+{
+    Map map = puzzle;
+    map.nb = 1;
+    map.box[0] = (Pos){1, 2};
+    Game g = {.m = &map};
+    reset_loop(&g, 1);
+    assert(g.box[0].x == 1 && g.box[0].y == 2 && !g.held[0]);
+
+    /* 상자가 없는 칸에서 K는 아무 일도 없다. */
+    step(&g, 'k', ".");
+    assert(!g.held[0]);
+
+    /* 2회차 플레이어가 상자 칸으로 가서 들고, 발판 a 위로 옮겨 놓는다. */
+    step(&g, 's', ".");
+    expect_pos(g.actor[1], 1, 2);
+    step(&g, 'k', ".");
+    assert(g.held[0] == 2);
+    step(&g, 'd', ".");
+    expect_pos(g.box[0], 2, 2);
+    assert(g.charge[0]);
+    step(&g, 'k', ".");
+    assert(!g.held[0]);
+    step(&g, 'a', ".");
+    expect_pos(g.box[0], 2, 2);
+    expect_pos(g.actor[1], 1, 2);
+    assert(g.charge[0] && !g.open[0]);
+
+    /* 상자와 Echo가 발판 두 개를 누르면 문이 열린다. */
+    g.actor[0] = map.plate[1];
+    step(&g, '.', ".");
+    assert(g.open[0]);
+
+    /* 다른 상자가 있는 칸에는 내려놓을 수 없다. */
+    map.nb = 2;
+    map.box[1] = (Pos){1, 3};
+    reset_loop(&g, 0);
+    g.actor[0] = (Pos){1, 3};
+    step(&g, 'k', NULL);
+    assert(g.held[1] == 1);
+    g.box[0] = (Pos){1, 3};
+    step(&g, 'k', NULL);
+    assert(g.held[1] == 1);
+
+    /* 회차가 바뀌면 상자는 처음 자리로, Echo의 K도 그대로 다시 실행된다. */
+    map.nb = 1;
+    reset_loop(&g, 1);
+    expect_pos(g.box[0], 1, 2);
+    g.actor[0] = (Pos){1, 2};
+    step(&g, '.', "k");
+    assert(g.held[0] == 1);
+    step(&g, '.', "d");
+    expect_pos(g.box[0], 2, 2);
+}
+
 static void test_gate(void)
 {
     Game g = {.m = &puzzle};
@@ -163,6 +237,8 @@ int main(void)
 {
     test_first_stage();
     test_collision();
+    test_round_start();
+    test_box();
     test_gate();
     test_finished_tick();
     test_exit();

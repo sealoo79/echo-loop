@@ -118,6 +118,29 @@ int main(void)
     assert(screen_has("PLAYER"));
     assert(screen_has("[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES"));
 
+    /* 상자가 없는 맵에서는 상자 안내를 보이지 않는다. */
+    assert(!screen_has("BOX"));
+
+    /* 바닥의 상자는 기호로, 범례와 조작 안내에도 나온다. */
+    Map boxed = m;
+    boxed.nb = 1;
+    boxed.box[0] = (Pos){2, 2};
+    Game bg = g;
+    bg.m = &boxed;
+    bg.box[0] = boxed.box[0];
+    bg.held[0] = 0;
+    erase();
+    draw_field(&bg, "LIVE", 1);
+    capture();
+    int by = 3 + (18 - m.h) / 2 + 2, bx = 20 + (60 - m.w) / 2 + 2;
+    assert(rows[by][bx] != '.' && rows[by][bx] != ' ');
+    assert(screen_has("BOX") && screen_has("[K] BOX"));
+    bg.held[0] = 3;
+    erase();
+    draw_field(&bg, "LIVE", 1);
+    capture();
+    assert(rows[by][bx] == '.');    /* 든 상자는 바닥에 그리지 않는다. */
+
     /* Echo 1·2와 플레이어 색이 모두 다름 */
     int c0 = pair_at(g.actor[0], &m), c1 = pair_at(g.actor[1], &m), cp = pair_at(g.actor[2], &m);
     assert(c0 != c1 && c0 != cp && c1 != cp);

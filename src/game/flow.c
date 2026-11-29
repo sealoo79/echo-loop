@@ -217,7 +217,8 @@ void app_input(int c)
 void app_key_down(int c)
 {
     c = lower(c);
-    if (app.screen == PLAY && is_action(c))
+    /* K는 누르고 있어도 한 번만 든다. */
+    if (app.screen == PLAY && is_action(c) && c != 'k')
         keys_down(c);
     app_input(c);
 }

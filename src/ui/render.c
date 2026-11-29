@@ -109,6 +109,15 @@ static void draw_tile(const Game *g, int x, int y, int sy, int sx)
         extra = A_BOLD;
     }
 
+    /* 바닥에 놓인 상자. 든 상자는 든 사람 아래에 가려지므로 그리지 않는다. */
+    for (int b = 0; b < g->m->nb; b++) {
+        if (!g->held[b] && g->box[b].x == x && g->box[b].y == y) {
+            sym = glyph(L'▣', "▣", "$");
+            color = C_YELLOW;
+            extra = A_BOLD;
+        }
+    }
+
     /* 회차 순으로 덮어써서 지금의 플레이어가 가장 위, 그다음 최근 Echo */
     for (int i = 0; i <= g->round; i++) {
         if (g->actor[i].x == x && g->actor[i].y == y) {
@@ -148,11 +157,16 @@ void draw_field(const Game *g, const char *hint, int rewinds)
 
     attrset(COLOR_PAIR(C_CYAN));
     mvhline(oy + 20, ox, ACS_HLINE, 80);
-    mvprintw(oy + 21, middle(ox, strlen("@ PLAYER   ::   e ECHO   ::   G EXIT")),
-             "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
-             glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"));
+    /* 상자가 있는 맵에서만 상자 범례와 K 안내를 보인다. */
+    int boxes = m->nb > 0;
+    mvprintw(oy + 21, middle(ox, strlen(boxes ? "@ PLAYER   ::   e ECHO   ::   G EXIT   ::   $ BOX"
+                                              : "@ PLAYER   ::   e ECHO   ::   G EXIT")),
+             "%s PLAYER   ::   %s ECHO   ::   %s EXIT%s%s",
+             glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"),
+             boxes ? "   ::   " : "", boxes ? glyph(L'▣', "▣ BOX", "$ BOX") : "");
     attrset(COLOR_PAIR(C_WHITE));
-    const char *keys = "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES";
+    const char *keys = boxes ? "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES   [K] BOX"
+                             : "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES";
     mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
     attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
     mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);

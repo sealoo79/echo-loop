@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const int rounds[5] = {2, 3, 2, 4, 5};
+static const int rounds[5] = {2, 3, 3, 4, 5};
 
 /* 실제 틱 처리로 플레이어 혼자 도달할 수 있는 상태를 검사한다. */
 static void no_solo(const Map *m)
@@ -69,9 +69,10 @@ int main(void)
                 for (int i = 0; i < r; i++)
                     echo[i] = g.track[i].keys[t];
                 step(&g, line[t], echo);
-                if (id == 3 && t == 13) {
-                    if (r == 0) assert(g.actor[0].x == 9 && g.actor[0].y == 2);
-                    if (r == 1) assert(g.actor[0].x == 14 && g.actor[0].y == 2);
+                /* 3번: 같은 입력이 녹화 때는 닫힌 A 앞에 막히고, 3회차에는 B가 열린 만큼만 나아가 c에 멈춘다. */
+                if (id == 3 && t == 68) {
+                    if (r == 0) assert(g.actor[0].x == 4 && g.actor[0].y == 6);
+                    if (r == 2) assert(g.actor[0].x == 12 && g.actor[0].y == 11);
                 }
             }
             if (r + 1 < rounds[id-1]) assert(!g.won && g.tick == m.limit);

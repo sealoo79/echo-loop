@@ -91,6 +91,14 @@ static void test_first_round(void)
     idle_tick();
     assert(player().x == start.x + 3 && player().y == start.y - 3);
 
+    /* K는 누르고 있어도 한 번만 기록된다. 계속 들었다 놓지 않게 한다. */
+    int tick = app.g.tick;
+    app_key_down('K');
+    idle_tick();
+    idle_tick();
+    app_key_up('k');
+    assert(app.g.track[0].keys[tick] == 'k' && app.g.track[0].keys[tick + 1] == '.');
+
     while (app.g.round == 0)
         idle_tick();
     assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 0);

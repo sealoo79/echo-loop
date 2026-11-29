@@ -188,7 +188,7 @@ int main(void)
     app.g.actor[1] = app.g.m->plate[1];
     app.g.open[1] = 1;
     paint("three-gates");
-    assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED"));
+    assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED") && !has("BOX"));
     assert(has("[WASD] MOVE") && has("[ENTER] START") && has("[P] REWIND") &&
            has("[O] END LOOP") && has("[ESC] STAGES"));
     /* 상단: 왼쪽 STAGE 번호, 가운데 초:1/100초 형태의 시간, 오른쪽 회차와 되돌리기 */
@@ -243,6 +243,22 @@ int main(void)
         app.screen = others[i];
         paint(NULL);
         assert(!bottom_bar() && !has("[WASD]"));
+    }
+    /* 3번 맵: 상자가 있는 맵에서는 상자를 그리고 범례와 조작 안내에 넣는다. */
+    {
+        Game keep = app.g;
+        enum Screen screen = app.screen;
+        app.screen = PLAY;
+        app.g = (Game){.m = &app.maps[2]};
+        reset_loop(&app.g, 1);
+        paint("box");
+        assert(count(0xb98a4e) == 2 && has("BOX") && has("[K] BOX"));   /* 상자, 범례 */
+        app.g.actor[1] = app.g.box[0];
+        app.g.held[0] = 2;
+        paint(NULL);
+        assert(count(0xb98a4e) == 2);   /* 든 상자는 머리 위에 하나, 범례 */
+        app.g = keep;
+        app.screen = screen;
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)
