@@ -141,6 +141,57 @@ int main(void)
     capture();
     assert(rows[by][bx] == '.');    /* 든 상자는 바닥에 그리지 않는다. */
 
+    /* 마지막 회차에는 다음 회차 표시가 없다. */
+    assert(!screen_has("NEXT"));
+
+    /* 다음 회차의 시작 칸에는 회차 번호를 뒤집어 보여 준다. 그 뒤 회차는 보여 주지 않는다. */
+    Map apart = m;
+    apart.round_start[1] = (Pos){2, 2};
+    apart.round_start[2] = (Pos){3, 2};
+    Game ng = {.m = &apart};
+    reset_loop(&ng, 0);
+    erase();
+    draw_field(&ng, "LIVE", 1);
+    capture();
+    assert(rows[by][bx] == '2' && (mvinch(by, bx) & A_REVERSE));
+    assert(rows[by][bx + 1] == '.' && screen_has("2 NEXT START"));
+    /* 누가 그 칸에 서 있으면 그 기호를 뒤집어서 보여 준다. */
+    ng.actor[0] = apart.round_start[1];
+    erase();
+    draw_field(&ng, "LIVE", 1);
+    capture();
+    assert(rows[by][bx] != '2' && (mvinch(by, bx) & A_REVERSE));
+    /* 따로 정하지 않은 다음 회차는 @에서 시작한다. */
+    apart.round_start[1] = (Pos){0, 0};
+    ng.actor[0] = (Pos){2, 2};
+    erase();
+    draw_field(&ng, "LIVE", 1);
+    capture();
+    assert(rows[by - 1][bx - 1] == '2');
+    /* 회차를 시작하고 5초(50틱) 동안만 보여 준다. */
+    ng.tick = 49;
+    erase();
+    draw_field(&ng, "LIVE", 1);
+    capture();
+    assert(rows[by - 1][bx - 1] == '2' && screen_has("NEXT START"));
+    ng.tick = 50;
+    erase();
+    draw_field(&ng, "LIVE", 1);
+    capture();
+    assert(rows[by - 1][bx - 1] == '.' && !screen_has("NEXT"));
+    assert(!(mvinch(by - 1, bx - 1) & A_REVERSE));
+    ng.tick = 0;
+    /* 리플레이에서는 보여 주지 않는다. */
+    app.screen = REPLAY;
+    erase();
+    draw_field(&ng, "REPLAY", 1);
+    capture();
+    assert(!screen_has("NEXT") && rows[by - 1][bx - 1] == '.');
+    app.screen = HOME;
+    erase();
+    draw_field(&g, "LIVE", 1);
+    capture();
+
     /* Echo 1·2와 플레이어 색이 모두 다름 */
     int c0 = pair_at(g.actor[0], &m), c1 = pair_at(g.actor[1], &m), cp = pair_at(g.actor[2], &m);
     assert(c0 != c1 && c0 != cp && c1 != cp);

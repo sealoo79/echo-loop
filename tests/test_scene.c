@@ -260,6 +260,40 @@ int main(void)
         app.g = keep;
         app.screen = screen;
     }
+    /* 4번 맵: 다음 회차의 시작 칸을 표시한다. 그 뒤 회차는 보여 주지 않는다. */
+    {
+        Game keep = app.g;
+        enum Screen screen = app.screen;
+        app.screen = PLAY;
+        app.g = (Game){.m = &app.maps[3]};
+        reset_loop(&app.g, 0);
+        paint("next");
+        assert(count(0xffd166) == 2 && has("NEXT 2") && has("NEXT START") && !has("NEXT 3"));
+        reset_loop(&app.g, 1);
+        paint(NULL);
+        assert(has("NEXT 3") && !has("NEXT 2"));
+        /* 회차를 시작하고 5초(50틱) 동안만 보여 준다. */
+        app.g.tick = 49;
+        paint(NULL);
+        assert(count(0xffd166) == 2 && has("NEXT 3"));
+        app.g.tick = 50;
+        paint(NULL);
+        assert(count(0xffd166) == 0 && !has("NEXT"));
+        /* 마지막 회차와 리플레이에는 없다. */
+        reset_loop(&app.g, app.maps[3].max - 1);
+        paint(NULL);
+        assert(count(0xffd166) == 0 && !has("NEXT"));
+        reset_loop(&app.g, 0);
+        app.screen = REPLAY;
+        paint(NULL);
+        assert(count(0xffd166) == 0 && !has("NEXT"));
+        /* 대기 화면의 안내창과 겹치지 않는다. */
+        app.screen = READY;
+        paint(NULL);
+        assert(!has("NEXT 2"));
+        app.g = keep;
+        app.screen = screen;
+    }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)
         for (int x = 0; x < 60; x++)
