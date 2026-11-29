@@ -274,7 +274,7 @@ int main(void)
     for (unsigned i = 0; i < sizeof phases / sizeof phases[0]; i++) {
         app.splash_elapsed = phases[i];
         paint(i == 2 ? "splash" : NULL);
-        assert(logos >= 1 && logos <= 2 && !has("SKIP") && !has("NEW GAME") && !has("GATES"));
+        assert(logos == 1 && !has("SKIP") && !has("NEW GAME") && !has("GATES"));
         if (phases[i] >= APP_SPLASH_MS)
             assert(has("READY 100%"));
         else
@@ -291,6 +291,17 @@ int main(void)
     for (int i = 0; i < 3; i++) {
         assert(count((unsigned[]){0xf1f5f6,0x59d8d0,0xd894ed}[i]) == 1);
         assert(fabs(old_x[i]-splash_actor_x[i]) + fabs(old_y[i]-splash_actor_y[i]) > 20);
+    }
+    /* READY 동안에도 원본 사진으로 바뀌지 않고 마지막 블록 위치를 유지한다. */
+    app.splash_elapsed = APP_SPLASH_MS;
+    paint("splash-final");
+    memcpy(old_x,splash_actor_x,sizeof old_x);
+    memcpy(old_y,splash_actor_y,sizeof old_y);
+    app.splash_elapsed = APP_SPLASH_MS + APP_SPLASH_READY_MS - 1;
+    paint("splash-ready");
+    for (int i = 0; i < 3; i++) {
+        assert(count((unsigned[]){0xf1f5f6,0x59d8d0,0xd894ed}[i]) == 1);
+        assert(old_x[i] == splash_actor_x[i] && old_y[i] == splash_actor_y[i]);
     }
     app.storage_ok = 1;
     app.exists = 1;
