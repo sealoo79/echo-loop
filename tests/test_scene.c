@@ -12,7 +12,9 @@
 static FILE *svg;
 static int texts, polygons;
 static int logos;
-static unsigned colors[20000];
+static double panel_box[4];     /* 안내창 바탕의 왼쪽, 위, 오른쪽, 아래 */
+static double veil_opacity;     /* 마지막으로 그린 반투명 바탕의 불투명도 */
+static unsigned colors[20000], text_colors[128];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
 
@@ -26,6 +28,12 @@ void gfx_polygon(const double *xy, int n, unsigned color)
 {
     assert(n >= 3 && polygons < 20000);
     colors[polygons++] = color;
+    if (color == 0x0d1d2a) {
+        panel_box[0] = xy[0];
+        panel_box[1] = xy[1];
+        panel_box[2] = xy[4];
+        panel_box[3] = xy[5];
+    }
     if (svg) fprintf(svg, "<polygon fill='#%06x' points='", color);
     for (int i = 0; i < n; i++) {
         point(xy[2*i], xy[2*i+1]);
@@ -41,6 +49,21 @@ void gfx_oval(double x, double y, double w, double h, unsigned color)
     point(x+w, y+h);
     if (svg) fprintf(svg, "<ellipse cx='%g' cy='%g' rx='%g' ry='%g' fill='#%06x'/>\n",
                      x+w/2, y+h/2, w/2, h/2, color);
+}
+
+void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity)
+{
+    assert(w >= 0 && h >= 0 && opacity > 0 && opacity < 1 && polygons < 20000);
+    point(x, y);
+    point(x+w, y+h);
+    colors[polygons++] = color;
+    veil_opacity = opacity;
+    panel_box[0] = x;
+    panel_box[1] = y;
+    panel_box[2] = x+w;
+    panel_box[3] = y+h;
+    if (svg) fprintf(svg, "<rect x='%g' y='%g' width='%g' height='%g' fill='#%06x' fill-opacity='%g'/>\n",
+                     x, y, w, h, color, opacity);
 }
 
 void gfx_logo(double x, double y, double w, double h, double opacity)
@@ -64,13 +87,21 @@ static void escaped(const char *s)
     }
 }
 
+/* 창의 글꼴 대신 쓰는 글자 폭. 실제 굵은 글꼴보다 좁지 않게 잡는다. */
+static double glyph_width = 0.7;
+
+double gfx_text_width(double size, const char *s)
+{
+    return (double)strlen(s) * size * glyph_width;
+}
+
 void gfx_text(double x, double y, double size, unsigned color, const char *s, int bold)
 {
     assert(texts < 128 && size > 0);
     point(x, y-size);
-    point(x + strlen(s)*size*0.7, y+size*0.25);
+    point(x + gfx_text_width(size, s), y+size*0.25);
     assert(strstr(s, "·") == NULL);
-    double right = x + strlen(s)*size*0.7;
+    double right = x + gfx_text_width(size, s);
     for (int i = 0; i < texts; i++) {
         const double *b = text_boxes[i];
         assert(right <= b[0] || x >= b[2] || y+size*0.25 <= b[1] || y-size >= b[3]);
@@ -80,6 +111,7 @@ void gfx_text(double x, double y, double size, unsigned color, const char *s, in
     text_boxes[texts][2] = right;
     text_boxes[texts][3] = y+size*0.25;
     baselines[texts] = y;
+    text_colors[texts] = color;
     snprintf(labels[texts++], sizeof labels[0], "%s", s);
     if (svg) {
         fprintf(svg, "<text x='%g' y='%g' font-size='%g' fill='#%06x' font-family='monospace' font-weight='%s'>",
@@ -102,7 +134,7 @@ static int centered(const char *s)
     for (int i = 0; i < texts; i++) {
         const double *b = text_boxes[i];
         double left = b[0], size = (b[3] - b[1]) / 1.25;
-        double middle = left + strlen(labels[i]) * size * 0.6 / 2;
+        double middle = left + gfx_text_width(size, labels[i]) / 2;
         if (strstr(labels[i], s) && fabs(middle - SCENE_W / 2.0) < 1)
             return 1;
     }
@@ -127,7 +159,7 @@ static double right_end(const char *s)
 {
     for (int i = 0; i < texts; i++)
         if (strstr(labels[i], s))
-            return text_boxes[i][0] + strlen(labels[i]) * (text_boxes[i][3] - text_boxes[i][1]) / 1.25 * 0.6;
+            return text_boxes[i][2];
     return -1;
 }
 
@@ -137,6 +169,28 @@ static int bottom_bar(void)
     for (int i = 0; i < texts; i++)
         if (baselines[i] > 700 && baselines[i] < 730) return 1;
     return 0;
+}
+
+/* 문구가 정확히 s인 글자의 색, 없으면 0 */
+static unsigned color_of(const char *s)
+{
+    for (int i = 0; i < texts; i++)
+        if (!strcmp(labels[i], s)) return text_colors[i];
+    return 0;
+}
+
+/* 문구가 s로 시작하는 글자들의 왼쪽 위치가 모두 같으면 그 개수, 아니면 0 */
+static int column(const char *s)
+{
+    double x = -1;
+    int n = 0;
+    for (int i = 0; i < texts; i++) {
+        if (strncmp(labels[i], s, strlen(s))) continue;
+        if (n && fabs(text_boxes[i][0] - x) > 0.5) return 0;
+        x = text_boxes[i][0];
+        n++;
+    }
+    return n;
 }
 
 static int count(unsigned color)
@@ -217,7 +271,7 @@ int main(void)
     /* 상단: 왼쪽 STAGE 번호, 가운데 초:1/100초 형태의 시간, 오른쪽 회차와 되돌리기 */
     assert(has("STAGE 4") && !has("ECHO LOOP") && !has("TIME-LOOP") && !has("Junction"));
     assert(centered("20:00") && !has("TIME "));
-    assert(has("REWIND 0     LOOP 3/4") && fabs(right_end("LOOP 3/4") - 1232) < 1);
+    assert(has("REWIND 0        LOOP 3/4") && fabs(right_end("LOOP 3/4") - 1232) < 1);
     assert(has("ELEMENTS") && !has("LEGEND") && has("ECHO 3") && !has("ECHO 4"));
     assert(!bottom_bar());
     assert(count(0xe49a88) == 2);
@@ -261,9 +315,52 @@ int main(void)
     assert(app.screen == PLAY && app.g.tick == 0);
     paint(NULL);
     assert(centered("20:00") && count(0x0d1d2a) == 0);
-    app.screen = REWIND;
-    paint("rewind");
-    assert(centered("REWIND") && centered("SELECT LOOP") && centered("ESC CANCEL") && middled());
+    /* 되돌리기 화면: 시간 자리에 PAUSE, 맵을 가리는 큰 창에 전체 회차만 */
+    {
+        Game keep = app.g;
+        app.g = (Game){.m = &app.maps[3]};
+        reset_loop(&app.g, 2);
+        app.back = PLAY;
+        app.screen = REWIND;
+        paint("rewind");
+        assert(centered("PAUSE") && !has("20:00"));
+        assert(!has("SELECT LOOP") && count(0x0d1d2a) == 1);
+        /* 이 화면의 Esc는 취소 */
+        assert(centered("[ESC] CANCEL") && !has("[ESC] STAGES"));
+        /* 창은 화면 가운데의 알맞은 크기이고, 뒤의 맵이 20% 비친다. */
+        double wide = panel_box[2] - panel_box[0], tall = panel_box[3] - panel_box[1];
+        assert(wide >= 960 && wide <= 1080 && tall >= 220 && tall <= 280);
+        assert(fabs((panel_box[0] + panel_box[2])/2 - SCENE_W/2.0) < 1);
+        assert(fabs(veil_opacity - 0.8) < 0.001);
+        assert(count(0x587487) > 0);    /* 창 뒤의 벽도 그린다. */
+        /* 돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
+        assert(color_of("[LOOP 1]") == 0xeaf5f6 && color_of("[LOOP 2]") == 0xeaf5f6);
+        assert(color_of("[LOOP 3]") == 0xeaf5f6 && color_of("[LOOP 4]") == 0x66737d);
+        assert(!has("[LOOP 5]"));
+        /* 회차 묶음은 창의 가로세로 가운데 */
+        double left = SCENE_W, right = 0, top = SCENE_H, bottom = 0;
+        for (int i = 0; i < texts; i++) {
+            if (strncmp(labels[i], "[LOOP ", 6)) continue;
+            const double *b = text_boxes[i];
+            double size = (b[3] - b[1]) / 1.25;
+            if (b[0] < left) left = b[0];
+            if (b[0] + gfx_text_width(size, labels[i]) > right) right = b[0] + gfx_text_width(size, labels[i]);
+            if (b[1] < top) top = b[1];
+            if (b[3] > bottom) bottom = b[3];
+        }
+        assert(fabs((left + right)/2 - SCENE_W/2.0) < 1);
+        assert(fabs((top + bottom)/2 - (panel_box[1] + panel_box[3])/2) < 8);
+        reset_loop(&app.g, 0);
+        paint(NULL);
+        assert(color_of("[LOOP 1]") == 0xeaf5f6 && color_of("[LOOP 2]") == 0x66737d);
+        /* 마지막 회차에서 시간이 끝난 뒤에는 모두 돌아갈 수 있다. */
+        reset_loop(&app.g, 3);
+        app.back = FAIL;
+        paint(NULL);
+        assert(color_of("[LOOP 4]") == 0xeaf5f6);
+        app.g = keep;
+        app.back = HOME;
+    }
     app.screen = ENDING;
     paint("ending");
     assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
@@ -273,6 +370,31 @@ int main(void)
         app.screen = others[i];
         paint(NULL);
         assert(!bottom_bar() && !has("[WASD]"));
+    }
+    /* 가운데·오른쪽 정렬은 창이 알려 주는 실제 글자 폭을 따른다. */
+    {
+        Game keep = app.g;
+        enum Screen screen = app.screen;
+        app.screen = PLAY;
+        app.g = (Game){.m = &app.maps[3]};
+        reset_loop(&app.g, 2);
+        for (glyph_width = 0.5; glyph_width < 0.75; glyph_width += 0.1) {
+            paint(NULL);
+            assert(centered("[WASD] MOVE") && centered("20:00"));
+            assert(fabs(right_end("LOOP 3/4") - 1232) < 1);
+        }
+        glyph_width = 0.7;
+        /* 폭이 제각각인 글꼴에서도 목록의 열이 맞는다. */
+        app.screen = LOAD;
+        app.back = HOME;
+        paint(NULL);
+        assert(column("LEVEL ") == LEVELS && column("REWINDS ") == LEVELS);
+        assert(column("[") == LEVELS);
+        app.screen = ENDING;
+        paint(NULL);
+        assert(column("REWINDS ") == LEVELS && column("0") == LEVELS);
+        app.g = keep;
+        app.screen = screen;
     }
     /* 3번 맵: 상자가 있는 맵에서는 상자를 그리고 범례와 조작 안내에 넣는다. */
     {
@@ -317,8 +439,12 @@ int main(void)
         app.screen = REPLAY;
         paint(NULL);
         assert(count(0xffd166) == 0 && !has("NEXT"));
-        /* 대기 화면의 안내창과 겹치지 않는다. */
+        /* 대기 화면에도 맵이 보이므로 글자까지 보여 준다. */
         app.screen = READY;
+        paint(NULL);
+        assert(has("NEXT 2"));
+        /* 안내창이 맵을 가리는 화면에는 글자를 넣지 않는다. */
+        app.screen = QUIT;
         paint(NULL);
         assert(!has("NEXT 2"));
         app.g = keep;

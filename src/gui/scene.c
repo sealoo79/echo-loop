@@ -13,6 +13,7 @@
 #define LINE 0x263d50
 #define BOX 0xb98a4e
 #define NEXT_START 0xffd166
+#define GRAY 0x66737d
 
 typedef struct { double x, y; } Point;
 typedef struct { double scale, x, y; } View;
@@ -161,14 +162,14 @@ static void board(const Game *g)
     }
     qsort(cells,(size_t)n,sizeof cells[0],depth_order);
     for (int i = 0; i < n; i++) tile(g,&v,cells[i].x,cells[i].y);
-    /* 앞 벽에 가려지지 않게 글자는 맵을 다 그린 뒤 위에 띄운다. 안내창이 뜨는 화면에는 넣지 않는다. */
+    /* 앞 벽에 가려지지 않게 글자는 맵을 다 그린 뒤 위에 띄운다. 맵이 보이는 대기·플레이 화면에만 넣는다. */
     int next = next_round(g);
-    if (next && app.screen == PLAY) {
+    if (next && (app.screen == PLAY || app.screen == READY)) {
         Pos p = start_of(m, next);
         Point at = project(&v,p.x+0.5,p.y+0.5,1.35);
         char label[24];     /* "NEXT " 뒤에 가장 긴 int가 와도 들어가는 크기 */
         snprintf(label,sizeof label,"NEXT %d",next+1);
-        gfx_text(at.x-strlen(label)*15*0.66/2,at.y,15,NEXT_START,label,1);
+        gfx_text(at.x-gfx_text_width(15,label)/2,at.y,15,NEXT_START,label,1);
     }
 }
 
@@ -181,9 +182,7 @@ static int in_game(void)
 
 static void full_line(double y, double size, unsigned color, const char *text, int bold)
 {
-    /* 고정폭 글꼴의 글자 폭(약 0.6em)으로 가운데를 맞춘다. */
-    double width = strlen(text) * size * (bold ? 0.66 : 0.6);
-    gfx_text((SCENE_W - width) / 2, y, size, color, text, bold);
+    gfx_text((SCENE_W - gfx_text_width(size,text)) / 2, y, size, color, text, bold);
 }
 
 static void hud(const Game *g)
@@ -200,14 +199,16 @@ static void hud(const Game *g)
         /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
         if (app.screen == READY)
             snprintf(text,sizeof text,"[ENTER] START");
+        else if (app.screen == REWIND)
+            snprintf(text,sizeof text,"PAUSE");
         else
             snprintf(text,sizeof text,"%02d:%02d",left/10%100,left%10*10);
         full_line(62,36,MINT,text,0);
         int rewinds = app.screen == REPLAY && app.pick >= 1 && app.pick <= LEVELS
                       ? app.save.rewinds[app.pick-1] : app.save.current;
-        snprintf(text,sizeof text,"REWIND %d     LOOP %d/%d",rewinds,g->round+1,m->max);
+        snprintf(text,sizeof text,"REWIND %d        LOOP %d/%d",rewinds,g->round+1,m->max);
         /* 되돌리기 횟수가 아주 커도 화면 밖으로 나가지 않게 오른쪽을 조금 띄운다. */
-        gfx_text(1232-strlen(text)*16*0.6,56,16,MUTED,text,0);
+        gfx_text(1232-gfx_text_width(16,text),56,16,MUTED,text,0);
         rect(40,98,1200,2,LINE);
         if (m->limit > 0) rect(40,98,1200.0*left/m->limit,2,MINT);
         gfx_text(40,551,13,MUTED,"PLATES",1);
@@ -253,30 +254,68 @@ static void hud(const Game *g)
         snprintf(text,sizeof text,"ECHO %d",i+1);
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
-    if (in_game())
-        full_line(687,17,INK,g && g->m->nb
-                  ? "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES   [K] BOX"
-                  : "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES",0);
+    if (in_game()) {
+        /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
+        /* 글자 간격이 좁은 글꼴이라 항목 사이를 넓게 띄운다. */
+        snprintf(text,sizeof text,"[WASD] MOVE     [ENTER] START     [P] REWIND     [O] END LOOP     [ESC] %s%s",
+                 app.screen == REWIND ? "CANCEL" : "STAGES",
+                 g && g->m->nb ? "     [K] BOX" : "");
+        full_line(698,17,INK,text,0);
+    }
 }
 
 /* 안내창은 화면 가운데에 있다. 제목과 문구 묶음을 창의 가로세로 가운데에 둔다. */
-static void panel(const char *const *line, int n)
+/* right[i]가 있으면 그 줄은 두 열로, 없으면 가운데에 쓴다. */
+static void panel(const char *const *line, const char *const *right, int n)
 {
     rect(280,142,720,366,0x0d1d2a);
     rect(280,142,720,3,MINT);
     /* 묶음 높이: 제목 18 + 제목과 첫 줄 사이 56 + 줄 간격 32 + 글자 아래 4 */
     double height = 78 + (n-1)*32, top = 142 + (366-height)/2;
     full_line(top+18,24,MINT,"ECHO LOOP",1);
-    for (int i = 0; i < n; i++)
-        if (line[i][0]) full_line(top+74+i*32,16,INK,line[i],0);
+    for (int i = 0; i < n; i++) {
+        if (right[i]) {
+            gfx_text(420,top+74+i*32,16,INK,line[i],0);
+            gfx_text(690,top+74+i*32,16,INK,right[i],0);
+        } else if (line[i][0]) {
+            full_line(top+74+i*32,16,INK,line[i],0);
+        }
+    }
+}
+
+/* 되돌리기 창: 뒤의 맵이 20% 비치는 창 가운데에 전체 회차.
+   돌아갈 수 있는 회차(지금 회차까지)는 흰색, 그 뒤는 회색 */
+static void rewind_panel(void)
+{
+    if (!app.g.m) return;
+    int n = app.g.m->max < ROUNDS ? app.g.m->max : ROUNDS;
+    double size = 32, gap = 40, width = (n-1)*gap, wide[ROUNDS];
+    char text[ROUNDS][24];
+    for (int i = 0; i < n; i++) {
+        snprintf(text[i],sizeof text[i],"[LOOP %d]",i+1);
+        wide[i] = gfx_text_width(size,text[i]);
+        width += wide[i];
+    }
+    double x = (SCENE_W-width)/2;
+    gfx_veil(120,182,1040,260,0x0d1d2a,0.8);
+    rect(120,182,1040,3,MINT);
+    for (int i = 0; i < n; i++) {
+        gfx_text(x,323,size,i <= app.g.round ? INK : GRAY,text[i],0);
+        x += wide[i] + gap;
+    }
 }
 
 static void menu(void)
 {
     if (app.screen == PLAY || app.screen == REPLAY || app.screen == READY) return;
+    if (app.screen == REWIND) {
+        rewind_panel();
+        return;
+    }
     /* HOME, LOAD는 full_menu()가 그린다. */
     const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
-    char text[LEVELS+1][160];
+    const char *right[LEVELS+3] = {0};
+    char text[LEVELS+1][160], times[LEVELS][32];
     int n = 0;
     switch (app.screen) {
     case CHOICE:
@@ -285,15 +324,13 @@ static void menu(void)
         line[n++] = "";
         line[n++] = "ESC BACK";
         break;
-    case REWIND:
     case FAIL:
-        line[n++] = app.screen == FAIL ? "TIME OVER" : "REWIND";
+        line[n++] = "TIME OVER";
         snprintf(text[0],sizeof text[0],"SELECT LOOP 1-%d",app.g.round+1);
         line[n++] = text[0];
-        if (app.screen == FAIL)
-            line[n++] = "PRESS A NUMBER TO RESTART";
+        line[n++] = "PRESS A NUMBER TO RESTART";
         line[n++] = "";
-        line[n++] = app.screen == FAIL ? "ESC STAGES" : "ESC CANCEL";
+        line[n++] = "ESC STAGES";
         break;
     case CLEAR:
         line[n++] = "STAGE CLEAR";
@@ -304,7 +341,9 @@ static void menu(void)
         long long total = 0;
         line[n++] = "ALL STAGES CLEAR";
         for (int i = 0; i < LEVELS; i++) {
-            snprintf(text[i],sizeof text[i],"%02d %-16.16s REWINDS %-4d",i+1,app.maps[i].name,app.save.rewinds[i]);
+            snprintf(text[i],sizeof text[i],"%02d  %.16s",i+1,app.maps[i].name);
+            snprintf(times[i],sizeof times[i],"REWINDS %d",app.save.rewinds[i]);
+            right[n] = times[i];
             line[n++] = text[i];
             total += app.save.rewinds[i];
         }
@@ -332,14 +371,32 @@ static void menu(void)
         break;
     default: break;
     }
-    panel(line,n);
+    panel(line,right,n);
+}
+
+/* 스테이지 한 줄: 번호, 이름, 난이도, 상태, 되돌리기 횟수를 정해진 열에 쓴다. */
+static void stage_row(int i, double y, int replay)
+{
+    const char *status = i < app.save.finished ? "CLEAR" :
+        i == app.save.finished && !replay ? "READY" : "LOCKED";
+    if (!replay && app.exists && i+1 == app.save.stage) status = "PLAYING";
+    unsigned color = strcmp(status,"PLAYING") ? INK : MINT;
+    char num[16], name[20], level[24], times[32];
+    snprintf(num,sizeof num,"[%d]",i+1);
+    snprintf(name,sizeof name,"%.16s",app.maps[i].name);
+    snprintf(level,sizeof level,"LEVEL %d",i+1);
+    snprintf(times,sizeof times,"REWINDS %d",app.save.rewinds[i]);
+    gfx_text(230,y,22,color,num,0);
+    gfx_text(290,y,22,color,name,0);
+    gfx_text(560,y,22,color,level,0);
+    gfx_text(700,y,22,color,status,0);
+    gfx_text(860,y,22,color,times,0);
 }
 
 /* 시작 메뉴, 스테이지 선택, 리플레이 목록은 맵 없이 창 전체를 쓴다. */
 static void full_menu(void)
 {
-    char text[LEVELS][160];
-    const char *item[LEVELS];
+    const char *item[4];
     int n = 0, stages = app.screen == LOAD, replay = app.back == REPLAY;
 
     rect(0,0,SCENE_W,SCENE_H,BG);
@@ -349,14 +406,8 @@ static void full_menu(void)
     full_line(200,20,MUTED,stages ? (replay ? "REPLAY ARCHIVE" : "STAGE SELECT")
                                     : "A TIME-LOOP PUZZLE",0);
     if (stages) {
-        for (int i = 0; i < LEVELS; i++) {
-            const char *status = i < app.save.finished ? "CLEAR" :
-                i == app.save.finished && !replay ? "READY" : "LOCKED";
-            if (!replay && app.exists && i+1 == app.save.stage) status = "PLAYING";
-            snprintf(text[i],sizeof text[i],"[%d]  %-16.16s LEVEL %d   %-7s  REWINDS %d",
-                     i+1,app.maps[i].name,i+1,status,app.save.rewinds[i]);
-            item[n++] = text[i];
-        }
+        for (int i = 0; i < LEVELS; i++)
+            stage_row(i,430 - 56*(LEVELS-1)/2 + i*56,replay);
     } else {
         item[n++] = "[1]  NEW GAME";
         if (app.exists) {
@@ -364,15 +415,13 @@ static void full_menu(void)
             item[n++] = "[3]  LOAD";
             if (app.save.finished) item[n++] = "[4]  REPLAY";
         }
-    }
-    /* 목록은 왼쪽을 맞춘 한 덩어리로 가운데에 둔다. */
-    double size = stages ? 22 : 30, gap = stages ? 56 : 64, width = 0;
-    for (int i = 0; i < n; i++)
-        if (strlen(item[i]) * size * 0.6 > width) width = strlen(item[i]) * size * 0.6;
-    double y = 430 - gap * (n - 1) / 2;
-    for (int i = 0; i < n; i++) {
-        int on = stages && strstr(item[i], "PLAYING");
-        gfx_text((SCENE_W - width) / 2, y + i * gap, size, on ? MINT : INK, item[i], 0);
+        /* 목록은 왼쪽을 맞춘 한 덩어리로 가운데에 둔다. */
+        double width = 0;
+        for (int i = 0; i < n; i++)
+            if (gfx_text_width(30,item[i]) > width) width = gfx_text_width(30,item[i]);
+        double y = 430 - 64 * (n - 1) / 2;
+        for (int i = 0; i < n; i++)
+            gfx_text((SCENE_W - width) / 2, y + i * 64, 30, INK, item[i], 0);
     }
     if (!stages)
         full_line(640,17,MUTED,"Hold a plate in one loop. Let your Echo hold it in the next.",0);
