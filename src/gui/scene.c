@@ -142,11 +142,32 @@ static const char *hint(void)
     switch (app.screen) {
     case PLAY: return "LIVE";
     case REPLAY: return "REPLAY / ESC BACK";
-    case READY: return "ENTER START / ESC QUIT";
+    case READY: return "ENTER START / ESC STAGES";
     case REWIND: return "SELECT LOOP / ESC CANCEL";
-    case FAIL: return "TIME OVER / SELECT LOOP / ESC QUIT";
-    default: return "USE A NUMBER TO CHOOSE";
+    case FAIL: return "TIME OVER / SELECT LOOP / ESC STAGES";
+    case CHOICE: return "USE A NUMBER TO CHOOSE / ESC BACK";
+    case CLEAR: return "ENTER NEXT STAGE / ESC QUIT";
+    case ENDING: return "ENTER EXIT";
+    case NOTICE: return "ENTER CONTINUE / ESC QUIT";
+    case QUIT: return "Y QUIT / N CANCEL";
+    case NEWCHECK: return "Y NEW GAME / N CANCEL";
+    case BAD: return "Y NEW GAME / N QUIT";
+    default: return "";
     }
+}
+
+/* 조작 안내는 게임 화면에서만 보여 준다. 다른 창에서는 키의 뜻이 다르다. */
+static int in_game(void)
+{
+    return app.screen == PLAY || app.screen == REPLAY || app.screen == READY ||
+           app.screen == REWIND || app.screen == FAIL;
+}
+
+static void full_line(double y, double size, unsigned color, const char *text, int bold)
+{
+    /* 고정폭 글꼴의 글자 폭(약 0.6em)으로 가운데를 맞춘다. */
+    double width = strlen(text) * size * (bold ? 0.66 : 0.6);
+    gfx_text((SCENE_W - width) / 2, y, size, color, text, bold);
 }
 
 static void hud(const Game *g)
@@ -204,98 +225,141 @@ static void hud(const Game *g)
         snprintf(text,sizeof text,"ECHO %d",i+1);
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
-    gfx_text(40,687,17,INK,"MOVE WASD/QEZC   START ENTER   REWIND P   QUIT ESC",0);
-    gfx_text(40,714,14,MUTED,hint(),0);
+    if (in_game())
+        full_line(687,17,INK,"MOVE WASD   START ENTER   REWIND P   STAGES ESC",0);
+    full_line(714,14,MUTED,hint(),0);
 }
 
-static void menu_line(int row, const char *text)
+/* 안내창은 화면 가운데에 있다. 제목과 문구 묶음을 창의 가로세로 가운데에 둔다. */
+static void panel(const char *const *line, int n)
 {
-    gfx_text(320,232+row*32,16,INK,text,0);
+    rect(280,142,720,366,0x0d1d2a);
+    rect(280,142,720,3,MINT);
+    /* 묶음 높이: 제목 18 + 제목과 첫 줄 사이 56 + 줄 간격 32 + 글자 아래 4 */
+    double height = 78 + (n-1)*32, top = 142 + (366-height)/2;
+    full_line(top+18,24,MINT,"ECHO LOOP",1);
+    for (int i = 0; i < n; i++)
+        if (line[i][0]) full_line(top+74+i*32,16,INK,line[i],0);
 }
 
 static void menu(void)
 {
     if (app.screen == PLAY || app.screen == REPLAY) return;
-    rect(280,142,720,366,0x0d1d2a);
-    rect(280,142,720,3,MINT);
-    gfx_text(320,190,24,MINT,"ECHO LOOP",1);
-    char text[160];
+    /* HOME, LOAD는 full_menu()가 그린다. */
+    const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
+    char text[LEVELS+1][160];
+    int n = 0;
     switch (app.screen) {
-    case HOME:
-        menu_line(0,"A time-loop puzzle");
-        menu_line(1,"[1] NEW GAME");
-        if (app.exists) {
-            menu_line(2,"[2] CONTINUE");
-            menu_line(3,"[3] LOAD");
-            if (app.save.finished) menu_line(4,"[4] REPLAY");
-        }
-        menu_line(6,"Hold a plate. Let your Echo hold it in the next loop.");
-        menu_line(7,"Use a number to choose. ESC QUIT");
-        break;
-    case LOAD:
-        menu_line(0,app.back == REPLAY ? "REPLAY ARCHIVE" : "STAGE SELECT");
-        for (int i = 0; i < LEVELS; i++) {
-            const char *status = i < app.save.finished ? "CLEAR" :
-                i == app.save.finished && app.back != REPLAY ? "READY" : "LOCKED";
-            snprintf(text,sizeof text,"[%d] %-16.16s LEVEL %d %-6s REWINDS %d",
-                     i+1,app.maps[i].name,i+1,status,app.save.rewinds[i]);
-            menu_line(i+1,text);
-        }
-        menu_line(7,"ESC BACK");
-        break;
     case CHOICE:
-        menu_line(1,"[1] PLAY FROM LOOP 1");
-        menu_line(3,"[2] REPLAY");
-        menu_line(6,"ESC BACK");
+        line[n++] = "[1] PLAY FROM LOOP 1";
+        line[n++] = "[2] REPLAY";
+        line[n++] = "";
+        line[n++] = "ESC BACK";
         break;
     case READY:
-        menu_line(1,"ENTER START / ESC QUIT");
+        line[n++] = "ENTER START / ESC STAGES";
         break;
     case REWIND:
     case FAIL:
-        menu_line(0,app.screen == FAIL ? "TIME OVER" : "REWIND");
-        snprintf(text,sizeof text,"SELECT LOOP 1-%d",app.g.round+1);
-        menu_line(2,text);
-        menu_line(5,app.screen == FAIL ? "ESC QUIT" : "ESC CANCEL");
+        line[n++] = app.screen == FAIL ? "TIME OVER" : "REWIND";
+        snprintf(text[0],sizeof text[0],"SELECT LOOP 1-%d",app.g.round+1);
+        line[n++] = text[0];
+        line[n++] = "";
+        line[n++] = app.screen == FAIL ? "ESC STAGES" : "ESC CANCEL";
         break;
     case CLEAR:
-        menu_line(1,"STAGE CLEAR");
-        menu_line(4,"ENTER NEXT STAGE");
+        line[n++] = "STAGE CLEAR";
+        line[n++] = "";
+        line[n++] = "ENTER NEXT STAGE";
         break;
     case ENDING: {
         long long total = 0;
-        menu_line(0,"ALL STAGES CLEAR");
+        line[n++] = "ALL STAGES CLEAR";
         for (int i = 0; i < LEVELS; i++) {
-            snprintf(text,sizeof text,"%02d %-16.16s REWINDS %d",i+1,app.maps[i].name,app.save.rewinds[i]);
-            menu_line(i+1,text);
+            snprintf(text[i],sizeof text[i],"%02d %-16.16s REWINDS %-4d",i+1,app.maps[i].name,app.save.rewinds[i]);
+            line[n++] = text[i];
             total += app.save.rewinds[i];
         }
-        snprintf(text,sizeof text,"TOTAL REWINDS %lld / ENTER EXIT",total);
-        menu_line(7,text);
+        snprintf(text[LEVELS],sizeof text[LEVELS],"TOTAL REWINDS %lld / ENTER EXIT",total);
+        line[n++] = "";
+        line[n++] = text[LEVELS];
         break;
     }
     case NOTICE:
         /* 저장 안내는 긴 경우에도 패널 폭을 넘지 않게 두 줄로 나눈다. */
-        snprintf(text,sizeof text,"%.56s",app.notice);
-        menu_line(1,text);
-        if (strlen(app.notice) > 56) menu_line(2,app.notice+56);
-        menu_line(5,"ENTER CONTINUE");
+        snprintf(text[0],sizeof text[0],"%.56s",app.notice);
+        line[n++] = text[0];
+        if (strlen(app.notice) > 56) line[n++] = app.notice+56;
+        line[n++] = "";
+        line[n++] = "ENTER CONTINUE";
         break;
     case QUIT:
-        menu_line(2,"QUIT? (Y/N)");
+        line[n++] = "QUIT? (Y/N)";
         break;
     case NEWCHECK:
-        menu_line(2,"REPLACE SAVED GAME? (Y/N)");
+        line[n++] = "REPLACE SAVED GAME? (Y/N)";
         break;
     case BAD:
-        menu_line(2,"SAVE FILE CORRUPTED - START NEW GAME? (Y/N)");
+        line[n++] = "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)";
         break;
     default: break;
     }
+    panel(line,n);
+}
+
+/* 시작 메뉴, 스테이지 선택, 리플레이 목록은 맵 없이 창 전체를 쓴다. */
+static void full_menu(void)
+{
+    char text[LEVELS][160];
+    const char *item[LEVELS];
+    int n = 0, stages = app.screen == LOAD, replay = app.back == REPLAY;
+
+    rect(0,0,SCENE_W,SCENE_H,BG);
+    rect(60,60,SCENE_W-120,3,MINT);
+    rect(60,SCENE_H-63,SCENE_W-120,1,LINE);
+    full_line(150,56,INK,"ECHO LOOP",1);
+    full_line(200,20,MUTED,stages ? (replay ? "REPLAY ARCHIVE" : "STAGE SELECT")
+                                    : "A TIME-LOOP PUZZLE",0);
+    if (stages) {
+        for (int i = 0; i < LEVELS; i++) {
+            const char *status = i < app.save.finished ? "CLEAR" :
+                i == app.save.finished && !replay ? "READY" : "LOCKED";
+            if (!replay && app.exists && i+1 == app.save.stage) status = "PLAYING";
+            snprintf(text[i],sizeof text[i],"[%d]  %-16.16s LEVEL %d   %-7s  REWINDS %d",
+                     i+1,app.maps[i].name,i+1,status,app.save.rewinds[i]);
+            item[n++] = text[i];
+        }
+    } else {
+        item[n++] = "[1]  NEW GAME";
+        if (app.exists) {
+            item[n++] = "[2]  CONTINUE";
+            item[n++] = "[3]  LOAD";
+            if (app.save.finished) item[n++] = "[4]  REPLAY";
+        }
+    }
+    /* 목록은 왼쪽을 맞춘 한 덩어리로 가운데에 둔다. */
+    double size = stages ? 22 : 30, gap = stages ? 56 : 64, width = 0;
+    for (int i = 0; i < n; i++)
+        if (strlen(item[i]) * size * 0.6 > width) width = strlen(item[i]) * size * 0.6;
+    double y = 430 - gap * (n - 1) / 2;
+    for (int i = 0; i < n; i++) {
+        int on = stages && strstr(item[i], "PLAYING");
+        gfx_text((SCENE_W - width) / 2, y + i * gap, size, on ? MINT : INK, item[i], 0);
+    }
+    if (!stages)
+        full_line(640,17,MUTED,"Hold a plate in one loop. Let your Echo hold it in the next.",0);
+    full_line(670,17,MUTED,stages ? "Use a number to choose.   ESC BACK"
+                                  : "Use a number to choose.   ESC QUIT",0);
 }
 
 void scene_paint(void)
 {
+    if (app.screen == HOME || app.screen == LOAD) {
+        full_menu();
+        if (!app.storage_ok)
+            full_line(746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
+        return;
+    }
     rect(0,0,SCENE_W,SCENE_H,BG);
     Game preview = {0};
     const Game *g = &app.g;
@@ -309,5 +373,5 @@ void scene_paint(void)
     hud(g);
     menu();
     if (!app.storage_ok)
-        gfx_text(40,746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
+        full_line(746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
 }

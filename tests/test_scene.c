@@ -83,6 +83,32 @@ static int has(const char *s)
     return 0;
 }
 
+/* s가 들어 있는 문구 중 화면 가운데에 놓인 것이 있는지 */
+static int centered(const char *s)
+{
+    for (int i = 0; i < texts; i++) {
+        const double *b = text_boxes[i];
+        double left = b[0], size = (b[3] - b[1]) / 1.25;
+        double middle = left + strlen(labels[i]) * size * 0.6 / 2;
+        if (strstr(labels[i], s) && fabs(middle - SCENE_W / 2.0) < 1)
+            return 1;
+    }
+    return 0;
+}
+
+/* 안내창(y 142~508) 안 문구 묶음이 창의 위아래 가운데에 있는지 */
+static int middled(void)
+{
+    double top = SCENE_H, bottom = 0;
+    for (int i = 0; i < texts; i++) {
+        const double *b = text_boxes[i];
+        if (b[1] < 142 || b[3] > 508) continue;
+        if (b[1] < top) top = b[1];
+        if (b[3] > bottom) bottom = b[3];
+    }
+    return bottom > top && fabs((top + bottom) / 2 - 325) < 8;
+}
+
 static int count(unsigned color)
 {
     int n = 0;
@@ -154,6 +180,43 @@ int main(void)
         if (screen == FAIL) app.g.tick = app.g.m->limit;
         else app.g.tick = 0;
         paint(screen == FAIL ? "fail" : screen == LOAD ? "load" : NULL);
+    }
+    /* 시작 메뉴와 스테이지 선택은 맵과 정보 패널 없이 창 전체를 쓴다. */
+    app.screen = HOME;
+    app.exists = 1;
+    app.save.finished = 1;
+    paint("home");
+    assert(has("[4]  REPLAY") && !has("PLATES") && !has("LEGEND"));
+    app.screen = LOAD;
+    app.back = HOME;
+    app.save.stage = 2;
+    paint("stages");
+    assert(has("STAGE SELECT") && has("PLAYING") && !has("GATES"));
+    /* 안내창의 문구는 화면 가운데에 맞춘다. */
+    app.screen = READY;
+    paint("ready");
+    assert(centered("ENTER START / ESC STAGES") && centered("MOVE WASD   START") && middled());
+    app.screen = REWIND;
+    paint("rewind");
+    assert(centered("REWIND") && centered("SELECT LOOP") && centered("ESC CANCEL") && middled());
+    app.screen = ENDING;
+    paint("ending");
+    assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
+    /* 맨 아래 안내는 화면마다 실제로 누를 키를 알려 준다. */
+    static const struct { enum Screen screen; const char *hint; } footer[] = {
+        {CHOICE, "USE A NUMBER TO CHOOSE / ESC BACK"},
+        {CLEAR, "ENTER NEXT STAGE / ESC QUIT"},
+        {ENDING, "ENTER EXIT"},
+        {NOTICE, "ENTER CONTINUE / ESC QUIT"},
+        {QUIT, "Y QUIT / N CANCEL"},
+        {NEWCHECK, "Y NEW GAME / N CANCEL"},
+        {BAD, "Y NEW GAME / N QUIT"},
+    };
+    for (size_t i = 0; i < sizeof footer / sizeof footer[0]; i++) {
+        app.screen = footer[i].screen;
+        paint(NULL);
+        assert(centered(footer[i].hint) && !has("MOVE WASD"));
+        assert(footer[i].screen == CHOICE || !has("USE A NUMBER"));
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)

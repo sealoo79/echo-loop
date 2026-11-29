@@ -32,15 +32,17 @@ static void test_collision(void)
     step(&g, 'w', NULL);
     expect_pos(g.actor[0], 1, 1);
 
-    g.actor[0] = (Pos){3, 1};
-    g.open[0] = 1;
-    step(&g, 'c', NULL);
-    expect_pos(g.actor[0], 3, 1);
-
     g.actor[0] = (Pos){2, 2};
     step(&g, 'd', NULL);
     expect_pos(g.actor[0], 2, 2);
     assert(!g.open[0]);
+
+    /* 대각선 키는 행동이 아니므로 움직이지 않는다. */
+    for (const char *k = "qezc"; *k; k++) {
+        assert(!is_action(*k));
+        step(&g, *k, NULL);
+        expect_pos(g.actor[0], 2, 2);
+    }
 }
 
 static void test_gate(void)
@@ -149,13 +151,8 @@ static void test_first_stage(void)
     step(&g, '.', "d");
     assert(!g.open[0]);
 
-    /* 대각선 모서리 충돌 */
-    reset_loop(&g, 0);
-    g.actor[0] = (Pos){21, 5};
-    step(&g, 'c', NULL);
-    assert(g.actor[0].x == 21);
-
     /* 마지막 틱에 출구 도착은 클리어 */
+    reset_loop(&g, 0);
     g.actor[0] = (Pos){26, 6};
     g.tick = 149;
     step(&g, 'd', NULL);
