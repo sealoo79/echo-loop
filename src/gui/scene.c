@@ -1,5 +1,6 @@
 #include "app.h"
 #include "scene.h"
+#include "sim.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 #define MINT 0x76f5d6
 #define LINE 0x263d50
 #define BOX 0xb98a4e
+#define NEXT_START 0xffd166
 
 typedef struct { double x, y; } Point;
 typedef struct { double scale, x, y; } View;
@@ -70,6 +72,14 @@ static void actor(const View *v, int x, int y, unsigned color)
          project(v,x+0.70,y+0.82,0.48),project(v,x+0.27,y+0.82,0.48),0x182c3d);
 }
 
+/* 시작 위치를 알려 줄 다음 회차(0부터). 5초가 지났거나 마지막 회차, 리플레이면 0 */
+static int next_round(const Game *g)
+{
+    if (app.screen == REPLAY || g->tick >= NEXT_START_TICKS || g->round + 1 >= g->m->max)
+        return 0;
+    return g->round + 1;
+}
+
 static void tile(const Game *g, const View *v, int x, int y)
 {
     const Map *m = g->m;
@@ -101,6 +111,13 @@ static void tile(const Game *g, const View *v, int x, int y)
         rect(p.x,p.y-s,0.05*s,s,INK);
         quad((Point){p.x+0.05*s,p.y-s},(Point){p.x+0.55*s,p.y-0.94*s},
              (Point){p.x+0.40*s,p.y-0.72*s},(Point){p.x+0.05*s,p.y-0.76*s},MINT);
+    }
+    /* 다음 회차의 시작 칸 */
+    int next = next_round(g);
+    if (next) {
+        Pos p = start_of(m, next);
+        if (p.x == x && p.y == y)
+            surface(v,x+0.10,y+0.10,0.80,0.80,0.015,NEXT_START);
     }
     /* 바닥에 놓인 상자 */
     for (int b = 0; b < m->nb && b < BOXES; b++)
@@ -144,6 +161,15 @@ static void board(const Game *g)
     }
     qsort(cells,(size_t)n,sizeof cells[0],depth_order);
     for (int i = 0; i < n; i++) tile(g,&v,cells[i].x,cells[i].y);
+    /* 앞 벽에 가려지지 않게 글자는 맵을 다 그린 뒤 위에 띄운다. 안내창이 뜨는 화면에는 넣지 않는다. */
+    int next = next_round(g);
+    if (next && app.screen == PLAY) {
+        Pos p = start_of(m, next);
+        Point at = project(&v,p.x+0.5,p.y+0.5,1.35);
+        char label[24];     /* "NEXT " 뒤에 가장 긴 int가 와도 들어가는 크기 */
+        snprintf(label,sizeof label,"NEXT %d",next+1);
+        gfx_text(at.x-strlen(label)*15*0.66/2,at.y,15,NEXT_START,label,1);
+    }
 }
 
 /* 조작 안내는 게임 화면에서만 보여 준다. 다른 창에서는 키의 뜻이 다르다. */
@@ -213,6 +239,11 @@ static void hud(const Game *g)
     if (g && g->m->nb) {
         gfx_text(920,635,15,BOX,"BOX",0);
         rect(900,624,10,10,BOX);
+    }
+    if (g && next_round(g)) {
+        int y = g->m->nb ? 663 : 635;
+        gfx_text(920,y,15,NEXT_START,"NEXT START",0);
+        rect(900,y-11,10,10,NEXT_START);
     }
     /* 이 스테이지에 나올 수 있는 Echo만 (최대 회차 - 1) */
     for (int i = 0; g && i < g->m->max-1 && i < ROUNDS-1; i++) {

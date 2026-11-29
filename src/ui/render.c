@@ -1,5 +1,7 @@
 #define _XOPEN_SOURCE 700
 #include "render.h"
+#include "app.h"
+#include "sim.h"
 
 #include <curses.h>
 #include <stdio.h>
@@ -77,6 +79,14 @@ static void draw_panel(const Game *g, int oy, int ox)
     }
 }
 
+/* 시작 위치를 알려 줄 다음 회차(0부터). 5초가 지났거나 마지막 회차, 리플레이면 0 */
+static int next_round(const Game *g)
+{
+    if (app.screen == REPLAY || g->tick >= NEXT_START_TICKS || g->round + 1 >= g->m->max)
+        return 0;
+    return g->round + 1;
+}
+
 /* 맵 한 칸의 기호와 색 */
 static void draw_tile(const Game *g, int x, int y, int sy, int sx)
 {
@@ -131,6 +141,20 @@ static void draw_tile(const Game *g, int x, int y, int sy, int sx)
             extra = A_BOLD;
         }
     }
+
+    /* 다음 회차의 시작 칸: 비어 있으면 회차 번호, 무엇이 있으면 그 기호를 뒤집어 보여 준다. */
+    int next = next_round(g);
+    char digit[2] = {(char)('1' + next), 0};
+    if (next) {
+        Pos p = start_of(g->m, next);
+        if (p.x == x && p.y == y) {
+            if (strcmp(sym, ".") == 0) {
+                sym = digit;
+                color = C_YELLOW;
+            }
+            extra = A_BOLD | A_REVERSE;
+        }
+    }
     attrset(COLOR_PAIR(color) | extra);
     mvaddstr(sy, sx, sym);
 }
@@ -158,12 +182,23 @@ void draw_field(const Game *g, const char *hint, int rewinds)
     attrset(COLOR_PAIR(C_CYAN));
     mvhline(oy + 20, ox, ACS_HLINE, 80);
     /* 상자가 있는 맵에서만 상자 범례와 K 안내를 보인다. */
-    int boxes = m->nb > 0;
-    mvprintw(oy + 21, middle(ox, strlen(boxes ? "@ PLAYER   ::   e ECHO   ::   G EXIT   ::   $ BOX"
-                                              : "@ PLAYER   ::   e ECHO   ::   G EXIT")),
+    int boxes = m->nb > 0, next = next_round(g);
+    size_t width = strlen("@ PLAYER   ::   e ECHO   ::   G EXIT");
+    if (boxes)
+        width += strlen("   ::   $ BOX");
+    if (next)
+        width += strlen("   ::   2 NEXT START");
+    mvprintw(oy + 21, middle(ox, width),
              "%s PLAYER   ::   %s ECHO   ::   %s EXIT%s%s",
              glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"),
              boxes ? "   ::   " : "", boxes ? glyph(L'▣', "▣ BOX", "$ BOX") : "");
+    if (next) {
+        addstr("   ::   ");
+        attrset(COLOR_PAIR(C_YELLOW) | A_BOLD | A_REVERSE);
+        printw("%d", next + 1);
+        attrset(COLOR_PAIR(C_CYAN));
+        addstr(" NEXT START");
+    }
     attrset(COLOR_PAIR(C_WHITE));
     const char *keys = boxes ? "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES   [K] BOX"
                              : "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES";

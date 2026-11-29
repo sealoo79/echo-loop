@@ -7,16 +7,19 @@ static int same(Pos a, Pos b)
     return a.x == b.x && a.y == b.y;
 }
 
+Pos start_of(const Map *m, int r)
+{
+    return m->round_start[r].x ? m->round_start[r] : m->start;
+}
+
 void reset_loop(Game *g, int r)
 {
     g->round = r;
     g->tick = 0;
     g->won = 0;
     /* Echo는 자기가 녹화된 회차의 시작 위치에서 다시 출발한다. */
-    for (int i = 0; i <= r; i++) {
-        Pos own = g->m->round_start[i];
-        g->actor[i] = own.x ? own : g->m->start;
-    }
+    for (int i = 0; i <= r; i++)
+        g->actor[i] = start_of(g->m, i);
     for (int b = 0; b < BOXES; b++) {
         g->box[b] = b < g->m->nb ? g->m->box[b] : (Pos){0, 0};
         g->held[b] = 0;
