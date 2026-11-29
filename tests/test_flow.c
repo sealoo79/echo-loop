@@ -132,6 +132,11 @@ static void test_rewind(void)
     app.screen = FAIL;
     app_input('t');
     assert(app.screen == FAIL);
+    /* TIME OVER에서 Enter는 회차 선택창을 연다. */
+    app_input('\n');
+    assert(app.screen == REWIND && app.back == FAIL);
+    app_input(27);
+    assert(app.screen == FAIL);
     app_input('P');
     assert(app.screen == REWIND);
     app_input(27);
@@ -206,6 +211,19 @@ static void test_manual_end(void)
         while (app.screen == REPLAY) idle_tick();
         assert(app.screen == NOTICE && app.g.won && app.g.tick == cleared_tick);
         assert(strcmp(app.notice, "REPLAY COMPLETE") == 0);
+        /* 리플레이 완료 화면에서는 Esc가 종료 확인을 열지 않는다. */
+        assert(app.screen == NOTICE);
+        app_input(27);
+        assert(app.screen == NOTICE && !app.closed);
+        app_input('\n');
+        assert(app.screen == LOAD);
+        /* 다른 안내에서는 지금처럼 Esc가 종료 확인을 연다. */
+        app_message("MAP CHANGED - replay unavailable.", LOAD);
+        app_input(27);
+        assert(app.screen == QUIT);
+        app_input('n');
+        assert(app.screen == NOTICE);
+        app_message(APP_REPLAY_DONE, LOAD);
         session_stop_echoes();
     }
 }

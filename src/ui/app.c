@@ -16,9 +16,18 @@ typedef struct {
     int items;
 } FullMenu;
 
+/* 화면에서 차지하는 칸 수. UTF-8의 이어지는 바이트는 세지 않는다(별은 1칸). */
+static int cells(const char *s)
+{
+    int n = 0;
+    for (; *s; s++)
+        n += ((unsigned char)*s & 0xC0) != 0x80;
+    return n;
+}
+
 static void center(int y, const char *s)
 {
-    int x = (COLS - (int)strlen(s)) / 2;
+    int x = (COLS - cells(s)) / 2;
     mvaddnstr(y, x < 1 ? 1 : x, s, COLS - 2);
 }
 
@@ -42,8 +51,8 @@ static void paint_full(const FullMenu *m)
 
     int width = 0;
     for (int i = 0; i < m->items; i++)
-        if ((int)strlen(m->item[i]) > width)
-            width = (int)strlen(m->item[i]);
+        if (cells(m->item[i]) > width)
+            width = cells(m->item[i]);
     /* 제목과 안내 사이 공간에 맞춰 줄 간격을 넓힌다. */
     int space = LINES - 4 - (top + 4) - 2;
     int gap = m->items > 1 ? space / m->items : 1;
@@ -94,8 +103,9 @@ static void paint_stages(void)
             status = "PLAYING";
         else if (!replay && i == app.save.finished)
             status = "READY";
-        snprintf(text[i], sizeof text[i], "[%d] %-16s  LEVEL %d   %-7s   REWINDS %d",
-                 i + 1, app.maps[i].name, i + 1, status, app.save.rewinds[i]);
+        /* 맵 이름 대신 난이도 별 */
+        snprintf(text[i], sizeof text[i], "[%d]  %s   %-7s   REWINDS %d",
+                 i + 1, difficulty_stars(i + 1), status, app.save.rewinds[i]);
         m.item[i] = text[i];
     }
     paint_full(&m);
@@ -105,14 +115,32 @@ static void paint_menu(void)
 {
     char buf[100];
     attrset(COLOR_PAIR(1) | A_BOLD);
-    line(3, "E C H O   L O O P");
+    /* 클리어, 다시 하기 선택창, 리플레이 완료에는 제목을 두지 않는다. */
+    if (app.screen != CLEAR && app.screen != CHOICE && !app_replay_done())
+        line(3, "E C H O   L O O P");
     attrset(COLOR_PAIR(2));
 
     switch (app.screen) {
-    case CHOICE:
-        line(9, "[1] PLAY FROM LOOP 1     [2] REPLAY     ESC BACK");
+    case CHOICE: {
+        /* 스테이지 번호(띄어 쓴 굵은 글자) 아래에 선택지는 왼쪽을 맞춰 가운데에 */
+        attrset(COLOR_PAIR(1) | A_BOLD);
+        snprintf(buf, sizeof buf, "S T A G E   %d", app.pick);
+        line(7, buf);
+        attrset(COLOR_PAIR(2));
+        int x = (COLS - 12) / 2, y = (LINES - 24) / 2 + 10;
+        mvaddstr(y, x, "[1] CONTINUE");
+        mvaddstr(y + 2, x, "[2] REPLAY");
+        line(15, "[ESC] BACK");
         break;
+    }
     case NOTICE:
+        if (app_replay_done()) {
+            attrset(COLOR_PAIR(1) | A_BOLD);
+            line(10, "R E P L A Y   C O M P L E T E");
+            attrset(COLOR_PAIR(2));
+            line(13, "Press to [ENTER]");
+            break;
+        }
         line(10, app.notice);
         line(15, "ENTER CONTINUE");
         break;
@@ -126,15 +154,17 @@ static void paint_menu(void)
         line(10, "QUIT? (Y/N)");
         break;
     case CLEAR:
-        line(9, "STAGE CLEAR");
-        line(13, "ENTER NEXT STAGE");
+        attrset(COLOR_PAIR(1) | A_BOLD);
+        line(10, "C L E A R");
+        attrset(COLOR_PAIR(2));
+        line(13, "Press to [ENTER]");
         break;
     case ENDING: {
         int total = 0;
         line(6, "ALL STAGES CLEAR");
         for (int i = 0; i < 5; i++) {
-            snprintf(buf, sizeof buf, "%02d  %-16s  REWINDS %-4d",
-                     i + 1, app.maps[i].name, app.save.rewinds[i]);
+            snprintf(buf, sizeof buf, "%02d  %s    REWINDS %-4d",
+                     i + 1, difficulty_stars(i + 1), app.save.rewinds[i]);
             line(8 + i * 2, buf);
             total += app.save.rewinds[i];
         }
@@ -197,7 +227,6 @@ void app_paint(void)
     }
 
     const char *hint = NULL;
-    char buf[80];
     switch (app.screen) {
     case PLAY:
         hint = "LIVE";
@@ -209,8 +238,7 @@ void app_paint(void)
         hint = "";      /* 회차 선택 창은 draw_field()가 가운데에 그린다. */
         break;
     case FAIL:
-        snprintf(buf, sizeof buf, "TIME OVER / RESTART: SELECT LOOP 1-%d / ESC STAGES", app.g.round + 1);
-        hint = buf;
+        hint = "";      /* 시간 종료 창은 draw_field()가 가운데에 그린다. */
         break;
     case REPLAY:
         hint = "REPLAY   /   ESC BACK";

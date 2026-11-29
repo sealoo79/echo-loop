@@ -49,6 +49,10 @@ void app_pause(void);
 
 void app_message(const char *s, enum Screen next);
 
+/* 리플레이가 끝까지 재생됐을 때의 안내. 화면은 크게 보여 주고 Esc는 받지 않는다. */
+#define APP_REPLAY_DONE "REPLAY COMPLETE"
+int app_replay_done(void);
+
 /*
  * 키 값은 화면 종류와 상관없이 Enter '\n', Esc 27, 그 밖에는 문자다.
  * 뗌 신호가 없는 입력은 app_input, 있는 입력은 app_key_down과 app_key_up을 쓴다.

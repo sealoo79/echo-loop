@@ -248,7 +248,34 @@ int main(void)
     assert(app.screen == FAIL);
     app_paint();
     capture();
-    assert(screen_has("TIME OVER / RESTART: SELECT LOOP 1-3 / ESC STAGES"));
+    int dc, dr;
+    assert(find("T I M E   O V E R", &dc) == 10 && dc == (80 - 17) / 2);
+    assert(find("Press to [ENTER]", &dc) == 12 && dc == (80 - 16) / 2);
+    assert(!screen_has("SELECT LOOP"));
+    app.screen = CLEAR;
+    app_paint();
+    capture();
+    assert(find("C L E A R", &dc) == 10 && dc == (80 - 9) / 2);
+    assert(find("Press to [ENTER]", &dc) == 13);
+    assert(!screen_has("E C H O") && !screen_has("STAGE CLEAR"));
+    app.screen = NOTICE;
+    snprintf(app.notice, sizeof app.notice, "%s", APP_REPLAY_DONE);
+    app_paint();
+    capture();
+    const char *done = "R E P L A Y   C O M P L E T E";
+    assert(find(done, &dc) == 10 && dc == (80 - (int)strlen(done)) / 2);
+    assert(find("Press to [ENTER]", &dc) == 13);
+    assert(!screen_has("E C H O") && !screen_has("ENTER CONTINUE"));
+    app.screen = CHOICE;
+    app.pick = 1;
+    app_paint();
+    capture();
+    assert(find("S T A G E   1", &dc) == 7 && dc == (80 - 13) / 2);
+    assert(find("[1] CONTINUE", &dc) == 10 && dc == (80 - 12) / 2);
+    assert(find("[2] REPLAY", &dr) == 12 && dr == dc);      /* 왼쪽 정렬 */
+    assert(find("[ESC] BACK", &dc) == 15 && dc == (80 - 10) / 2);
+    assert(!screen_has("E C H O") && !screen_has("PLAY FROM LOOP"));
+    app.screen = FAIL;
 
     /* 대기 중에는 맵을 가리지 않고 시간 대신 시작 키를 상단에 표시한다. */
     reset_loop(&app.g, 0);
