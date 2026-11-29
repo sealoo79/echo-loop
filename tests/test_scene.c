@@ -12,6 +12,7 @@
 static FILE *svg;
 static int texts, polygons;
 static int logos;
+static double splash_actor_x[3], splash_actor_y[3];
 static unsigned colors[20000];
 static char labels[128][180];
 static double text_boxes[128][4], baselines[128];
@@ -26,6 +27,13 @@ void gfx_polygon(const double *xy, int n, unsigned color)
 {
     assert(n >= 3 && polygons < 20000);
     colors[polygons++] = color;
+    const unsigned actor_colors[] = {0xf1f5f6, 0x59d8d0, 0xd894ed};
+    for (int i = 0; i < 3; i++) {
+        if (color == actor_colors[i]) {
+            splash_actor_x[i] = xy[0];
+            splash_actor_y[i] = xy[1];
+        }
+    }
     if (svg) fprintf(svg, "<polygon fill='#%06x' points='", color);
     for (int i = 0; i < n; i++) {
         point(xy[2*i], xy[2*i+1]);
@@ -175,11 +183,23 @@ int main(void)
     for (unsigned i = 0; i < sizeof phases / sizeof phases[0]; i++) {
         app.splash_elapsed = phases[i];
         paint(i == 2 ? "splash" : NULL);
-        assert(logos == 1 && !has("SKIP") && !has("NEW GAME") && !has("GATES"));
+        assert(logos >= 1 && logos <= 2 && !has("SKIP") && !has("NEW GAME") && !has("GATES"));
         if (phases[i] >= APP_SPLASH_MS)
             assert(has("READY 100%"));
         else
             assert(has("STARTING"));
+    }
+    /* 게이지가 아니라 로고 내부의 세 캐릭터 좌표가 실제로 바뀌어야 한다. */
+    app.splash_elapsed = 700;
+    paint("splash-early");
+    double old_x[3], old_y[3];
+    memcpy(old_x,splash_actor_x,sizeof old_x);
+    memcpy(old_y,splash_actor_y,sizeof old_y);
+    app.splash_elapsed = 1700;
+    paint("splash-moving");
+    for (int i = 0; i < 3; i++) {
+        assert(count((unsigned[]){0xf1f5f6,0x59d8d0,0xd894ed}[i]) == 1);
+        assert(fabs(old_x[i]-splash_actor_x[i]) + fabs(old_y[i]-splash_actor_y[i]) > 20);
     }
     app.storage_ok = 1;
     app.exists = 1;

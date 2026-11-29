@@ -49,9 +49,11 @@ jobs:
           window=$(timeout 10 xdotool search --sync --onlyvisible --name '^Echo Loop$' | head -1)
           # 시작 연출은 스킵되지 않으며 완료 후에만 메뉴 키를 받는다.
           xdotool windowfocus --sync "$window" key Return space
-          sleep 1.6
+          sleep 0.7
+          scrot -u tests/bin/startup-early.png
+          sleep 1
           scrot -u tests/bin/startup-splash.png
-          sleep 2.4
+          sleep 2.3
           scrot -u tests/bin/startup-menu.png
           xdotool windowfocus --sync "$window" key 2 Return
           sleep 0.4
