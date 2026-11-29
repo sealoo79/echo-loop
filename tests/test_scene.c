@@ -12,6 +12,8 @@
 static FILE *svg;
 static int texts, polygons;
 static int logos;
+static double gate_top[8], gate_posts[2][8];
+static int gate_post_count;
 static double splash_actor_x[3], splash_actor_y[3];
 static double panel_box[4];     /* 안내창 바탕의 왼쪽, 위, 오른쪽, 아래 */
 static double veil_opacity;     /* 마지막으로 그린 반투명 바탕의 불투명도 */
@@ -43,6 +45,9 @@ void gfx_polygon(const double *xy, int n, unsigned color)
             splash_actor_y[i] = xy[1];
         }
     }
+    if (color == 0xe49a88) memcpy(gate_top,xy,sizeof gate_top);
+    if (color == 0x76f5d6 && n == 4 && xy[3] > xy[1] && gate_post_count < 2)
+        memcpy(gate_posts[gate_post_count++],xy,sizeof gate_posts[0]);
     if (n == 10) {
         assert(star_shapes < 64);
         star_y[star_shapes] = xy[1];
@@ -665,6 +670,29 @@ int main(void)
         assert(!has("NEXT 2"));
         app.g = keep;
         app.screen = screen;
+    }
+    /* 문과 열린 문 기둥은 양옆 벽 또는 위아래 벽의 방향을 따른다. */
+    for (int horizontal = 0; horizontal <= 1; horizontal++) {
+        Map door = {.name = "Door", .id = 1, .w = 7, .h = 7, .limit = 150, .max = 1};
+        for (int y = 0; y < 7; y++)
+            for (int x = 0; x < 7; x++)
+                door.tile[y][x] = (!x || !y || x == 6 || y == 6) ? '#' : '.';
+        door.tile[3][3] = 'A';
+        door.tile[horizontal ? 3 : 2][horizontal ? 2 : 3] = '#';
+        door.tile[horizontal ? 3 : 4][horizontal ? 4 : 3] = '#';
+        app.g = (Game){.m = &door};
+        app.screen = PLAY;
+        paint(horizontal ? "door-horizontal" : "door-vertical");
+        double width = hypot(gate_top[2]-gate_top[0],gate_top[3]-gate_top[1]);
+        double depth = hypot(gate_top[4]-gate_top[2],gate_top[5]-gate_top[3]);
+        assert(horizontal ? width > depth*2 : depth > width*2);
+        app.g.open[0] = 1;
+        gate_post_count = 0;
+        paint(horizontal ? "door-horizontal-open" : "door-vertical-open");
+        assert(gate_post_count == 2 && count(0xe49a88) == 0);
+        double dx = gate_posts[1][0]-gate_posts[0][0];
+        double dy = gate_posts[1][1]-gate_posts[0][1];
+        assert(fabs(dy/dx - (horizontal ? 0.24 : -0.54/0.62)) < 0.001);
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)
