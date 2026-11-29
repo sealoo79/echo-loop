@@ -257,6 +257,18 @@ static void test_power_cycle(void)
     assert(!g.open[0] && g.power_until == 101);
     reset_loop(&g, 0);
     assert(!g.power_until && !g.ready_at && !g.open[0]);
+
+    reset_loop(&g, 3);
+    g.actor[0] = m.generator;
+    g.actor[1] = m.plate[2];
+    g.actor[2] = m.plate[4];
+    g.actor[3] = m.plate[5];
+    g.tick = 60;
+    g.power_until = 40;
+    g.ready_at = 60;
+    g.plate_since[2] = g.plate_since[4] = g.plate_since[5] = 1;
+    step(&g, '.', "k..");
+    assert(g.open[2]);
 }
 
 int main(void)

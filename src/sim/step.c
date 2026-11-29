@@ -85,6 +85,8 @@ static void move_actor(Game *g, int i, char c)
             if (g->tick >= g->ready_at) {
                 g->power_until = g->tick + 40;
                 g->ready_at = g->power_until + 20;
+                for (int j = 0; j < g->m->np; j++)
+                    if (g->m->gate[j] == 'C' - 'A') g->plate_since[j] = 0;
             }
         } else {
             use_box(g, i);
