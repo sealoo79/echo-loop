@@ -98,12 +98,12 @@ void gfx_begin_group(void)
     assert(!group_active);
     group_active = 1;
     group_color = 0;
-    if (svg) fputs("<g opacity='0.40'>\n",svg);
+    if (svg) fputs("<g opacity='0.60'>\n",svg);
 }
 
 void gfx_end_group(double opacity)
 {
-    assert(group_active && fabs(opacity-0.40) < 0.0001);
+    assert(group_active && fabs(opacity-0.60) < 0.0001);
     assert(group_color);
     for (int i = 0; i < 4; i++)
         if (group_color == (unsigned[]){0x59d8d0,0xd894ed,0x699af5,0xf17b83}[i])
@@ -748,7 +748,7 @@ int main(void)
         app.screen = PLAY;
         paint("translucent-echoes");
         assert(echo_groups == 4 && count(0xf1f5f6) == 1);
-        for (int i = 0; i < 4; i++) assert(fabs(echo_opacity[i]-0.40) < 0.0001);
+        for (int i = 0; i < 4; i++) assert(fabs(echo_opacity[i]-0.60) < 0.0001);
         app.screen = REPLAY;
         paint(NULL);
         assert(echo_groups == 4);

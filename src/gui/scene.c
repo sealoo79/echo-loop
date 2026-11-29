@@ -14,7 +14,7 @@
 #define BOX 0xb98a4e
 #define NEXT_START 0xffd166
 #define GRAY 0x66737d
-#define ECHO_OPACITY 0.40
+#define ECHO_OPACITY 0.60
 
 typedef struct { double x, y; } Point;
 typedef struct { double scale, x, y; } View;
