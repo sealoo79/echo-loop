@@ -106,6 +106,13 @@ static int next_round(const Game *g)
     return g->round + 1;
 }
 
+static int wall_at(const Map *m, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= m->w || y >= m->h) return 0;
+    char c = m->tile[y][x];
+    return c == '#' || (c >= 'A' && c < 'A'+PLATES);
+}
+
 static void tile(const Game *g, const View *v, int x, int y)
 {
     const Map *m = g->m;
@@ -123,10 +130,19 @@ static void tile(const Game *g, const View *v, int x, int y)
         surface(v,x+0.16,y+0.16,0.68,0.68,0.11,color);
     } else if (c >= 'A' && c < 'A'+PLATES) {
         int open = g->open[c-'A'];
+        int horizontal = wall_at(m,x-1,y) + wall_at(m,x+1,y) >
+                         wall_at(m,x,y-1) + wall_at(m,x,y+1);
         surface(v,x+0.05,y+0.05,0.9,0.9,0.02,open ? 0x358779 : 0x914d50);
         if (open) {
-            block(v,x+0.40,y+0.06,0.20,0.16,0,0.25,MINT);
-            block(v,x+0.40,y+0.78,0.20,0.16,0,0.25,MINT);
+            if (horizontal) {
+                block(v,x+0.06,y+0.40,0.16,0.20,0,0.25,MINT);
+                block(v,x+0.78,y+0.40,0.16,0.20,0,0.25,MINT);
+            } else {
+                block(v,x+0.40,y+0.06,0.20,0.16,0,0.25,MINT);
+                block(v,x+0.40,y+0.78,0.20,0.16,0,0.25,MINT);
+            }
+        } else if (horizontal) {
+            block(v,x+0.05,y+0.40,0.90,0.20,0,0.94,0xe49a88);
         } else {
             block(v,x+0.40,y+0.05,0.20,0.90,0,0.94,0xe49a88);
         }
