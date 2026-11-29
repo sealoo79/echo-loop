@@ -3,6 +3,7 @@
 #include "app.h"
 #include "keys.h"
 #include "session.h"
+#include "store.h"
 
 #include <assert.h>
 #include <dirent.h>
@@ -138,6 +139,69 @@ static void test_pause(void)
     assert(keys_action() == '.' && app.pending == '.' && app.g.tick == 0);
 }
 
+static void test_manual_end(void)
+{
+    for (int mode = 0; mode <= 1; mode++) {
+        session_set_no_fork(mode);
+        session_start_new();
+        app_input('o');
+        assert(app.screen == READY && app.g.round == 0);
+        app_input('\n');
+        hold_tick('d');
+        hold_tick('d');
+        Pos end = player();
+        app_key_down('w');
+        app_input('O');
+        assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 0);
+        assert(app.save.done == 1 && app.save.current == 0);
+        assert(keys_action() == '.' && app.pending == '.');
+        int limit = app.g.m->limit;
+        assert(app.g.track[0].n == limit);
+        assert(app.g.track[0].keys[0] == 'd' && app.g.track[0].keys[1] == 'd');
+        for (int t = 2; t < limit; t++) assert(app.g.track[0].keys[t] == '.');
+        Save saved;
+        assert(load_save(&saved) == 1 && saved.done == 1);
+        session_resume();
+        assert(app.screen == READY && app.g.round == 1);
+        app_input('\n');
+        for (int t = 0; t < 8; t++) idle_tick();
+        assert(app.g.actor[0].x == end.x && app.g.actor[0].y == end.y);
+        app_input('o');
+        assert(app.screen == FAIL && app.save.done == 2);
+        app_input('o');
+        assert(app.screen == FAIL && app.save.done == 2);
+        session_resume();
+        assert(app.screen == FAIL);
+        app_input('1');
+        assert(app.screen == PLAY && app.g.round == 0);
+        app_input('o');
+        assert(app.g.round == 1 && app.g.tick == 0);
+        for (int t = 0; t < limit; t++) assert(app.g.track[0].keys[t] == '.');
+        app.storage_ok = 0;
+        app_input('o');
+        assert(app.screen == FAIL && !app.storage_ok);
+        session_stop_echoes();
+
+        session_start_new();
+        app_input('\n');
+        for (int i = 0; i < 3; i++) hold_tick('d');
+        for (int i = 0; i < 3; i++) hold_tick('w');
+        app_input('o');
+        for (int i = 0; i < 10; i++) idle_tick();
+        for (int i = 0; i < 24; i++) hold_tick('d');
+        assert(app.screen == CLEAR);
+        int cleared_tick = app.g.tick;
+        app.pick = 1;
+        session_replay_stage();
+        app_input('o');
+        assert(app.screen == REPLAY);
+        while (app.screen == REPLAY) idle_tick();
+        assert(app.screen == NOTICE && app.g.won && app.g.tick == cleared_tick);
+        assert(strcmp(app.notice, "REPLAY COMPLETE") == 0);
+        session_stop_echoes();
+    }
+}
+
 /* 2회차: Echo가 발판을 누르는 동안 문을 지나 출구에 도착한다. */
 static void test_clear_and_quit(void)
 {
@@ -202,6 +266,7 @@ int main(void)
     test_pause();
     test_clear_and_quit();
     test_continue();
+    test_manual_end();
     session_stop_echoes();
 
     remove_saves();

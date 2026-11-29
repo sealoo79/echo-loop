@@ -131,7 +131,9 @@ void app_input(int c)
         }
         break;
     case PLAY:
-        if (c == 'p') {
+        if (c == 'o') {
+            session_end_round();
+        } else if (c == 'p') {
             app.screen = REWIND;
             app.back = PLAY;
         } else if (c > 0 && c < 128 && is_action(c)) {

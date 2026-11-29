@@ -140,6 +140,7 @@ int main(void)
     paint("three-gates");
     assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED"));
     assert(has("REWIND P") && !has("REWIND T"));
+    assert(has("END LOOP O"));
     assert(count(0xe49a88) == 2);
     assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
     app.g.actor[0] = app.g.actor[1] = app.g.actor[2];

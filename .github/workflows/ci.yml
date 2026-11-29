@@ -34,6 +34,7 @@ jobs:
         run: |
           { sleep 1; printf '1\n'; sleep 0.3
             for key in d d d w w w; do printf '%s' "$key"; sleep 0.25; done
+            printf o
             for i in {1..100}; do test -f save/stage1-loop1.rec && break; sleep 0.2; done
             printf '\033'; sleep 0.15; printf y
           } | TERM=xterm-256color timeout 30 script -qec 'stty rows 24 cols 80; exec ./echoloop' /dev/null > /dev/null
