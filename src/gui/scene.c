@@ -256,6 +256,8 @@ static void menu(void)
         menu_line(0,app.screen == FAIL ? "TIME OVER" : "REWIND");
         snprintf(text,sizeof text,"SELECT LOOP 1-%d",app.g.round+1);
         menu_line(2,text);
+        if (app.screen == FAIL)
+            menu_line(3,"PRESS A NUMBER TO RESTART");
         menu_line(5,app.screen == FAIL ? "ESC QUIT" : "ESC CANCEL");
         break;
     case CLEAR:

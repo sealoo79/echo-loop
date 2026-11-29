@@ -107,7 +107,7 @@ void app_paint(void)
         hint = buf;
         break;
     case FAIL:
-        snprintf(buf, sizeof buf, "TIME OVER   /   SELECT LOOP 1-%d   /   ESC QUIT", app.g.round + 1);
+        snprintf(buf, sizeof buf, "TIME OVER / RESTART: SELECT LOOP 1-%d / ESC QUIT", app.g.round + 1);
         hint = buf;
         break;
     case REPLAY:

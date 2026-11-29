@@ -1,6 +1,7 @@
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "game.h"
+#include "app.h"
 #include "map.h"
 #include "render.h"
 #include "sim.h"
@@ -112,6 +113,17 @@ int main(void)
     draw_field(&g, "LIVE", 1);
     capture();
     assert(screen_has(" A  OPEN"));
+
+    /* 마지막 회차를 O로 끝내면 시간 종료와 재시작 선택을 함께 표시한다. */
+    app.g = g;
+    app.save.stage = 1;
+    app.storage_ok = 0;
+    app.screen = PLAY;
+    app_input('O');
+    assert(app.screen == FAIL);
+    app_paint();
+    capture();
+    assert(screen_has("TIME OVER / RESTART: SELECT LOOP 1-3 / ESC QUIT"));
 
     endwin();
     delscreen(scr);

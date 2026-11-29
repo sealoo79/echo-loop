@@ -155,6 +155,10 @@ int main(void)
         if (screen == FAIL) app.g.tick = app.g.m->limit;
         else app.g.tick = 0;
         paint(screen == FAIL ? "fail" : screen == LOAD ? "load" : NULL);
+        if (screen == FAIL) {
+            assert(has("TIME OVER") && has("SELECT LOOP 1-3"));
+            assert(has("PRESS A NUMBER TO RESTART"));
+        }
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)
