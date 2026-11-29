@@ -131,7 +131,7 @@ void app_input(int c)
         }
         break;
     case PLAY:
-        if (c == 't') {
+        if (c == 'p') {
             app.screen = REWIND;
             app.back = PLAY;
         } else if (c > 0 && c < 128 && is_action(c)) {
@@ -139,7 +139,7 @@ void app_input(int c)
         }
         break;
     case FAIL:
-        if (c == 't') {
+        if (c == 'p') {
             app.screen = REWIND;
             app.back = FAIL;
             break;

@@ -105,6 +105,8 @@ static void test_rewind(void)
     assert(player().x == start.x + 1);
 
     app_input('t');
+    assert(app.screen == PLAY);
+    app_input('p');
     assert(app.screen == REWIND);
     int tick = app.g.tick;
     idle_tick();
@@ -112,6 +114,20 @@ static void test_rewind(void)
     app_input('2');
     assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 0);
     assert(app.save.current == 1);
+
+    app_key_down('P');
+    assert(app.screen == REWIND);
+    app_input(27);
+    assert(app.screen == PLAY && app.save.current == 1);
+
+    app.screen = FAIL;
+    app_input('t');
+    assert(app.screen == FAIL);
+    app_input('P');
+    assert(app.screen == REWIND);
+    app_input(27);
+    assert(app.screen == FAIL);
+    app.screen = PLAY;
 }
 
 static void test_pause(void)

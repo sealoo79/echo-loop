@@ -52,7 +52,7 @@ jobs:
           echo "$links"
           test "$(wc -l <<< "$links")" -eq 2
           test "$(grep -c '^pipe:' <<< "$links")" -eq 2
-          xdotool key t 2
+          xdotool key p 2
           sleep 0.4
           test ! -e "/proc/$echo_pid"
           echo_pid=$(pgrep -P "$game" -x echoloop-gui)

@@ -131,7 +131,7 @@ void draw_field(const Game *g, const char *hint, int rewinds)
     mvprintw(oy + 21, ox, "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
              glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"));
     attrset(COLOR_PAIR(C_WHITE));
-    mvaddstr(oy + 22, ox, "MOVE WASD/QEZC   START ENTER   REWIND T   QUIT ESC");
+    mvaddstr(oy + 22, ox, "MOVE WASD/QEZC   START ENTER   REWIND P   QUIT ESC");
     attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
     mvaddnstr(oy + 23, ox, hint, 79);
     attrset(A_NORMAL);

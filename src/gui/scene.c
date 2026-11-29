@@ -204,7 +204,7 @@ static void hud(const Game *g)
         snprintf(text,sizeof text,"ECHO %d",i+1);
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
-    gfx_text(40,687,17,INK,"MOVE WASD/QEZC   START ENTER   REWIND T   QUIT ESC",0);
+    gfx_text(40,687,17,INK,"MOVE WASD/QEZC   START ENTER   REWIND P   QUIT ESC",0);
     gfx_text(40,714,14,MUTED,hint(),0);
 }
 
