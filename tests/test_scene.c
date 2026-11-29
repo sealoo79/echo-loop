@@ -456,7 +456,8 @@ int main(void)
     app.back = HOME;
     app.save.stage = 2;
     paint("stages");
-    assert(has("STAGE SELECT") && has("PLAYING") && !has("GATES"));
+    assert(has("ECHO LOOP") && has("PLAYING") && !has("GATES"));
+    assert(!has("STAGE SELECT") && !has("Use a number"));
     /* 안내창의 문구는 화면 가운데에 맞춘다. */
     app.screen = READY;
     paint("ready");
@@ -519,6 +520,24 @@ int main(void)
     app.screen = ENDING;
     paint("ending");
     assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
+    /* 시작 메뉴에는 부제와 설명 줄이 없다. */
+    app.screen = HOME;
+    paint(NULL);
+    assert(has("ECHO LOOP") && has("NEW GAME"));
+    assert(!has("A TIME-LOOP") && !has("Hold a plate") && !has("Use a number"));
+    /* 시작 메뉴에서 연 종료 확인: 흰 글씨 QUIT? (Y/N) 하나만 */
+    app.screen = QUIT;
+    app.prev = HOME;
+    paint("quit-home");
+    assert(texts == 1 && polygons == 1);        /* 바탕과 질문뿐 */
+    assert(color_of("QUIT? (Y/N)") == 0xeaf5f6);
+    assert(size_of("QUIT? (Y/N)") >= 56 && centered("QUIT? (Y/N)"));
+    double middle = top_of("QUIT? (Y/N)") + size_of("QUIT? (Y/N)")*1.25/2;
+    assert(fabs(middle - SCENE_H/2.0) < 8);
+    /* 다른 화면에서 연 종료 확인은 전과 같은 안내창 */
+    app.prev = ENDING;
+    paint(NULL);
+    assert(size_of("QUIT? (Y/N)") < 30 && has("ELEMENTS"));
     /* 리플레이 완료: 큰 제목과 Enter 안내만 */
     app.screen = NOTICE;
     snprintf(app.notice, sizeof app.notice, "%s", APP_REPLAY_DONE);
@@ -656,7 +675,9 @@ int main(void)
     app.screen = LOAD;
     app.back = REPLAY;
     paint(NULL);
-    assert(has("REPLAY ARCHIVE"));
+    /* 리플레이 목록에도 부제와 안내 줄은 없고, 진행 상태는 보이지 않는다. */
+    assert(has("ECHO LOOP") && !color_of("PLAYING") && !color_of("READY"));
+    assert(!has("REPLAY ARCHIVE") && !has("Use a number"));
     memset(&app, 0, sizeof app);
     paint(NULL);
     assert(has("NEW GAME") && !has("CONTINUE") && !has("[4]"));

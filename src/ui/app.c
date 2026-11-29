@@ -8,11 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* 터미널 전체를 쓰는 메뉴: 테두리를 두르고, 제목은 위, 안내는 아래, 목록은 가운데 */
+/* 터미널 전체를 쓰는 메뉴: 테두리를 두르고, 제목은 위, 목록은 가운데 */
 typedef struct {
-    const char *head[2];    /* 제목, 부제 */
+    const char *title;
     const char *item[5];    /* 목록 (왼쪽 정렬해서 한 덩어리로 가운데) */
-    const char *foot[2];    /* 아래쪽 안내 */
     int items;
 } FullMenu;
 
@@ -44,16 +43,14 @@ static void paint_full(const FullMenu *m)
 
     int top = LINES / 5;
     attrset(COLOR_PAIR(1) | A_BOLD);
-    center(top, m->head[0]);
+    center(top, m->title);
     attrset(COLOR_PAIR(2));
-    if (m->head[1])
-        center(top + 2, m->head[1]);
 
     int width = 0;
     for (int i = 0; i < m->items; i++)
         if (cells(m->item[i]) > width)
             width = cells(m->item[i]);
-    /* 제목과 안내 사이 공간에 맞춰 줄 간격을 넓힌다. */
+    /* 제목 아래 남은 공간에 맞춰 줄 간격을 넓힌다. */
     int space = LINES - 4 - (top + 4) - 2;
     int gap = m->items > 1 ? space / m->items : 1;
     if (gap > 3)
@@ -64,21 +61,12 @@ static void paint_full(const FullMenu *m)
     int x = (COLS - width) / 2;
     for (int i = 0; i < m->items; i++)
         mvaddnstr(y + i * gap, x < 1 ? 1 : x, m->item[i], COLS - 2);
-
-    attrset(COLOR_PAIR(2) | A_DIM);
-    for (int i = 0; i < 2; i++)
-        if (m->foot[i])
-            center(LINES - 4 + i * 2, m->foot[i]);
     attrset(A_NORMAL);
 }
 
 static void paint_home(void)
 {
-    FullMenu m = {{"E C H O   L O O P", "A time-loop puzzle"},
-                  {"[1]  NEW GAME"},
-                  {"Hold a plate in one loop. Let your Echo hold it in the next.",
-                   "Use a number to choose.   ESC QUIT"},
-                  1};
+    FullMenu m = {"E C H O   L O O P", {"[1]  NEW GAME"}, 1};
     if (app.exists) {
         m.item[m.items++] = "[2]  CONTINUE";
         m.item[m.items++] = "[3]  LOAD";
@@ -88,15 +76,20 @@ static void paint_home(void)
     paint_full(&m);
 }
 
+/* 시작 메뉴에서 연 종료 확인: 화면 가운데에 흰 글씨(터미널에서는 띄어 쓴 굵은 글자)만 */
+static void paint_quit(void)
+{
+    attrset(COLOR_PAIR(2) | A_BOLD);
+    center(LINES / 2, "Q U I T ?   ( Y / N )");
+    attrset(A_NORMAL);
+}
+
 /* 스테이지 선택과 리플레이 목록 */
 static void paint_stages(void)
 {
     static char text[LEVELS][100];
     int replay = app.back == REPLAY;
-    FullMenu m = {{"E C H O   L O O P", replay ? "REPLAY ARCHIVE" : "STAGE SELECT"},
-                  {0},
-                  {"Use a number to choose.   ESC BACK", NULL},
-                  LEVELS};
+    FullMenu m = {"E C H O   L O O P", {0}, LEVELS};
     for (int i = 0; i < LEVELS; i++) {
         const char *status = i < app.save.finished ? "CLEAR" : "LOCKED";
         if (!replay && app.exists && i + 1 == app.save.stage)
@@ -252,6 +245,8 @@ void app_paint(void)
                    app.screen == REPLAY ? app.save.rewinds[app.pick - 1] : app.save.current);
     else if (app.screen == HOME)
         paint_home();
+    else if (app_quit_on_home())
+        paint_quit();
     else if (app.screen == LOAD)
         paint_stages();
     else
@@ -259,7 +254,7 @@ void app_paint(void)
 
     if (!app.storage_ok) {
         attrset(COLOR_PAIR(5) | A_BOLD);
-        if (app.screen == HOME || app.screen == LOAD)
+        if (app.screen == HOME || app.screen == LOAD || app_quit_on_home())
             center(1, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");
         else
             line(2, "SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE");

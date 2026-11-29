@@ -81,6 +81,11 @@ int app_replay_done(void)
     return app.screen == NOTICE && strcmp(app.notice, APP_REPLAY_DONE) == 0;
 }
 
+int app_quit_on_home(void)
+{
+    return app.screen == QUIT && app.prev == HOME;
+}
+
 static int lower(int c)
 {
     return c >= 0 && c < 256 ? tolower(c) : c;

@@ -53,6 +53,9 @@ void app_message(const char *s, enum Screen next);
 #define APP_REPLAY_DONE "REPLAY COMPLETE"
 int app_replay_done(void);
 
+/* 시작 메뉴에서 연 종료 확인인지. 이때는 메뉴 자리에 크게 묻는다. */
+int app_quit_on_home(void);
+
 /*
  * 키 값은 화면 종류와 상관없이 Enter '\n', Esc 27, 그 밖에는 문자다.
  * 뗌 신호가 없는 입력은 app_input, 있는 입력은 app_key_down과 app_key_up을 쓴다.
