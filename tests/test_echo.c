@@ -1,16 +1,20 @@
+#define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "echo.h"
 #include "map.h"
 #include "session.h"
 #include "app.h"
+#include "store.h"
 
 #include <assert.h>
 #include <errno.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <poll.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 
@@ -104,6 +108,15 @@ static void test_pipe_and_timeout(void)
 
 int main(void)
 {
+    /* 되돌리기가 저장 파일을 쓰므로, 실제 저장을 건드리지 않게 임시 폴더에서 실행한다. */
+    char root[1024], maps[1100];
+    int cwd = open(".", O_RDONLY);
+    assert(cwd >= 0 && getcwd(root, sizeof root));
+    snprintf(maps, sizeof maps, "%s/maps", root);
+    char tmp[] = "/tmp/echo-echo-XXXXXX";
+    assert(mkdtemp(tmp) && chdir(tmp) == 0 && symlink(maps, "maps") == 0);
+    assert(store_init());
+
     int before = fd_count();
     test_pipe_and_timeout();
     for (int stage = 1; stage <= LEVELS; stage++) {
@@ -123,6 +136,8 @@ int main(void)
     assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
     session_stop_echoes();
     assert(fd_count() == before);
+    assert(unlink("save/session") == 0 && rmdir("save") == 0 && unlink("maps") == 0);
+    assert(fchdir(cwd) == 0 && close(cwd) == 0 && rmdir(tmp) == 0);
     puts("PASS: five solutions with fork, no-fork and a killed Echo; rewind cleanup");
     return 0;
 }
