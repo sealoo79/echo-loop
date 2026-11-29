@@ -14,6 +14,7 @@
 #define BOX 0xb98a4e
 #define NEXT_START 0xffd166
 #define GRAY 0x66737d
+#define ECHO_OPACITY 0.32
 
 typedef struct { double x, y; } Point;
 typedef struct { double scale, x, y; } View;
@@ -172,7 +173,12 @@ static void tile(const Game *g, const View *v, int x, int y)
     int top = -1;
     for (int i = 0; i <= g->round && i < ROUNDS; i++)
         if (g->actor[i].x == x && g->actor[i].y == y) top = i;
-    if (top >= 0) actor(v,x,y,top == g->round ? 0xf1f5f6 : echo_color[top]);
+    if (top >= 0) {
+        int echo = top != g->round;
+        if (echo) gfx_begin_group();
+        actor(v,x,y,echo ? echo_color[top] : 0xf1f5f6);
+        if (echo) gfx_end_group(ECHO_OPACITY);
+    }
     /* 든 상자는 든 사람 머리 위에 */
     for (int b = 0; b < m->nb && b < BOXES; b++)
         if (g->held[b] && g->box[b].x == x && g->box[b].y == y)

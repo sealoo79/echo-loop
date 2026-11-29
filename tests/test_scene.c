@@ -12,6 +12,9 @@
 static FILE *svg;
 static int texts, polygons;
 static int logos;
+static int group_active, echo_groups;
+static unsigned group_color;
+static double echo_opacity[4];
 static double gate_top[8], gate_posts[2][8];
 static int gate_post_count;
 static double splash_actor_x[3], splash_actor_y[3];
@@ -37,6 +40,12 @@ void gfx_polygon(const double *xy, int n, unsigned color)
 {
     assert(n >= 3 && polygons < 20000);
     colors[polygons++] = color;
+    if (group_active) {
+        assert(color != 0xf1f5f6);      /* 현재 플레이어는 반투명 그룹 밖 */
+        for (int i = 0; i < 4; i++)
+            if (color == (unsigned[]){0x59d8d0,0xd894ed,0x699af5,0xf17b83}[i])
+                group_color = color;
+    }
     footer_lines += n == 4 && xy[0] == 40 && xy[1] == 660;
     const unsigned actor_colors[] = {0xf1f5f6, 0x59d8d0, 0xd894ed};
     for (int i = 0; i < 3; i++) {
@@ -82,6 +91,26 @@ void gfx_oval(double x, double y, double w, double h, unsigned color)
     point(x+w, y+h);
     if (svg) fprintf(svg, "<ellipse cx='%g' cy='%g' rx='%g' ry='%g' fill='#%06x'/>\n",
                      x+w/2, y+h/2, w/2, h/2, color);
+}
+
+void gfx_begin_group(void)
+{
+    assert(!group_active);
+    group_active = 1;
+    group_color = 0;
+    if (svg) fputs("<g opacity='0.32'>\n",svg);
+}
+
+void gfx_end_group(double opacity)
+{
+    assert(group_active && fabs(opacity-0.32) < 0.0001);
+    assert(group_color);
+    for (int i = 0; i < 4; i++)
+        if (group_color == (unsigned[]){0x59d8d0,0xd894ed,0x699af5,0xf17b83}[i])
+            echo_opacity[i] = opacity;
+    echo_groups++;
+    group_active = 0;
+    if (svg) fputs("</g>\n",svg);
 }
 
 void gfx_veil(double x, double y, double w, double h, unsigned color, double opacity)
@@ -305,6 +334,9 @@ static int count(unsigned color)
 
 static void paint(const char *name)
 {
+    assert(!group_active);
+    echo_groups = 0;
+    memset(echo_opacity,0,sizeof echo_opacity);
     footer_lines = 0;
     texts = polygons = logos = walls_on_list = star_shapes = 0;
     wall_box[0] = SCENE_W;
@@ -320,6 +352,7 @@ static void paint(const char *name)
     App before;
     memcpy(&before, &app, sizeof before);
     scene_paint();
+    assert(!group_active);
     assert(memcmp(&before, &app, sizeof app) == 0);
     assert(texts > 0);
     if (svg) {
@@ -703,6 +736,25 @@ int main(void)
         double dx = gate_posts[1][0]-gate_posts[0][0];
         double dy = gate_posts[1][1]-gate_posts[0][1];
         assert(fabs(dy/dx - (horizontal ? 0.24 : -0.54/0.62)) < 0.001);
+    }
+    /* 네 색의 Echo는 같은 투명도, 겹친 현재 플레이어는 선명하게 유지한다. */
+    {
+        Map m = {.name = "Echoes", .id = 5, .w = 9, .h = 7, .limit = 250, .max = 5};
+        for (int y = 0; y < m.h; y++)
+            for (int x = 0; x < m.w; x++)
+                m.tile[y][x] = (!x || !y || x == m.w-1 || y == m.h-1) ? '#' : '.';
+        app.g = (Game){.m = &m, .round = 4};
+        for (int i = 0; i < ROUNDS; i++) app.g.actor[i] = (Pos){i+1,3};
+        app.screen = PLAY;
+        paint("translucent-echoes");
+        assert(echo_groups == 4 && count(0xf1f5f6) == 1);
+        for (int i = 0; i < 4; i++) assert(fabs(echo_opacity[i]-0.32) < 0.0001);
+        app.screen = REPLAY;
+        paint(NULL);
+        assert(echo_groups == 4);
+        app.g.actor[4] = app.g.actor[0];
+        paint(NULL);
+        assert(echo_groups == 3 && echo_opacity[0] == 0 && count(0xf1f5f6) == 1);
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)
