@@ -13,7 +13,7 @@ static FILE *svg;
 static int texts, polygons;
 static unsigned colors[20000];
 static char labels[128][180];
-static double text_boxes[128][4];
+static double text_boxes[128][4], baselines[128];
 
 static void point(double x, double y)
 {
@@ -67,6 +67,7 @@ void gfx_text(double x, double y, double size, unsigned color, const char *s, in
     text_boxes[texts][1] = y-size;
     text_boxes[texts][2] = right;
     text_boxes[texts][3] = y+size*0.25;
+    baselines[texts] = y;
     snprintf(labels[texts++], sizeof labels[0], "%s", s);
     if (svg) {
         fprintf(svg, "<text x='%g' y='%g' font-size='%g' fill='#%06x' font-family='monospace' font-weight='%s'>",
@@ -107,6 +108,23 @@ static int middled(void)
         if (b[3] > bottom) bottom = b[3];
     }
     return bottom > top && fabs((top + bottom) / 2 - 325) < 8;
+}
+
+/* s가 들어 있는 문구의 오른쪽 끝 */
+static double right_end(const char *s)
+{
+    for (int i = 0; i < texts; i++)
+        if (strstr(labels[i], s))
+            return text_boxes[i][0] + strlen(labels[i]) * (text_boxes[i][3] - text_boxes[i][1]) / 1.25 * 0.6;
+    return -1;
+}
+
+/* 최하단 상태 안내 줄(y 714)에 글자가 있는지 */
+static int bottom_bar(void)
+{
+    for (int i = 0; i < texts; i++)
+        if (baselines[i] > 700 && baselines[i] < 730) return 1;
+    return 0;
 }
 
 static int count(unsigned color)
@@ -157,6 +175,12 @@ int main(void)
         char name[20];
         snprintf(name, sizeof name, "stage%d", i+1);
         paint(name);
+        /* Echo 목록은 이 스테이지에 나올 수 있는 Echo 수만큼 */
+        char echo[20];
+        snprintf(echo, sizeof echo, "ECHO %d", app.maps[i].max-1);
+        assert(has(echo));
+        snprintf(echo, sizeof echo, "ECHO %d", app.maps[i].max);
+        assert(!has(echo));
     }
     app.g.m = &app.maps[3];
     reset_loop(&app.g, 2);
@@ -165,8 +189,14 @@ int main(void)
     app.g.open[1] = 1;
     paint("three-gates");
     assert(has("A CLOSED") && has("B OPEN") && has("C CLOSED"));
-    assert(has("REWIND P") && !has("REWIND T"));
-    assert(has("END LOOP O"));
+    assert(has("[WASD] MOVE") && has("[ENTER] START") && has("[P] REWIND") &&
+           has("[O] END LOOP") && has("[ESC] STAGES"));
+    /* 상단: 왼쪽 STAGE 번호, 가운데 초:1/100초 형태의 시간, 오른쪽 회차와 되돌리기 */
+    assert(has("STAGE 4") && !has("ECHO LOOP") && !has("TIME-LOOP") && !has("Junction"));
+    assert(centered("20:00") && !has("TIME "));
+    assert(has("REWIND 0     LOOP 3/4") && fabs(right_end("LOOP 3/4") - 1232) < 1);
+    assert(has("ELEMENTS") && !has("LEGEND") && has("ECHO 3") && !has("ECHO 4"));
+    assert(!bottom_bar());
     assert(count(0xe49a88) == 2);
     assert(count(0x59d8d0) == 1 && count(0xd894ed) == 1 && count(0xf1f5f6) == 1);
     app.g.actor[0] = app.g.actor[1] = app.g.actor[2];
@@ -200,28 +230,19 @@ int main(void)
     /* 안내창의 문구는 화면 가운데에 맞춘다. */
     app.screen = READY;
     paint("ready");
-    assert(centered("ENTER START / ESC STAGES") && centered("MOVE WASD   START") && middled());
+    assert(centered("ENTER START / ESC STAGES") && centered("[WASD] MOVE") && middled());
     app.screen = REWIND;
     paint("rewind");
     assert(centered("REWIND") && centered("SELECT LOOP") && centered("ESC CANCEL") && middled());
     app.screen = ENDING;
     paint("ending");
     assert(centered("ALL STAGES CLEAR") && centered("ENTER EXIT") && middled());
-    /* 맨 아래 안내는 화면마다 실제로 누를 키를 알려 준다. */
-    static const struct { enum Screen screen; const char *hint; } footer[] = {
-        {CHOICE, "USE A NUMBER TO CHOOSE / ESC BACK"},
-        {CLEAR, "ENTER NEXT STAGE / ESC QUIT"},
-        {ENDING, "ENTER EXIT"},
-        {NOTICE, "ENTER CONTINUE / ESC QUIT"},
-        {QUIT, "Y QUIT / N CANCEL"},
-        {NEWCHECK, "Y NEW GAME / N CANCEL"},
-        {BAD, "Y NEW GAME / N QUIT"},
-    };
-    for (size_t i = 0; i < sizeof footer / sizeof footer[0]; i++) {
-        app.screen = footer[i].screen;
+    /* 최하단 상태 안내 줄은 없고, 조작 안내는 게임 화면에서만 보여 준다. */
+    static const enum Screen others[] = {CHOICE, CLEAR, ENDING, NOTICE, QUIT, NEWCHECK, BAD};
+    for (size_t i = 0; i < sizeof others / sizeof others[0]; i++) {
+        app.screen = others[i];
         paint(NULL);
-        assert(centered(footer[i].hint) && !has("MOVE WASD"));
-        assert(footer[i].screen == CHOICE || !has("USE A NUMBER"));
+        assert(!bottom_bar() && !has("[WASD]"));
     }
     Map large = {.name = "Maximum map", .id = 5, .w = 60, .h = 18, .limit = 250, .max = 5, .np = 6};
     for (int y = 0; y < 18; y++)

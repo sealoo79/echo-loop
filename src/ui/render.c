@@ -25,15 +25,29 @@ static int plate_on(const Game *g, int j)
     return g->charge[j] >= g->m->required[j];
 }
 
-/* 상단 2줄: 스테이지, 회차, 남은 시간, 되돌리기 횟수 */
+/* 80칸 영역의 오른쪽 끝에 맞춘다. */
+static void right(int y, int ox, const char *s)
+{
+    mvaddstr(y, ox + 80 - (int)strlen(s), s);
+}
+
+/* 상단 2줄: 왼쪽 스테이지 번호, 가운데 남은 시간(초:1/100초), 오른쪽 되돌리기 횟수와 회차 */
 static void draw_status(const Game *g, int oy, int ox, int rewinds)
 {
     const Map *m = g->m;
+    char text[40];
+    int left = m->limit - g->tick;
+    if (left < 0)
+        left = 0;
+
     attrset(COLOR_PAIR(C_CYAN) | A_BOLD);
-    mvprintw(oy, ox, "ECHO LOOP     STAGE %02d  LV %d  %s", m->id, m->id, m->name);
+    mvprintw(oy, ox, "STAGE %d", m->id);
+    /* 초:1/100초. 한 틱이 0.1초라 뒤 두 자리는 10 단위로 바뀐다. */
+    snprintf(text, sizeof text, "%02d:%02d", left / 10 % 100, left % 10 * 10);
+    mvaddstr(oy, ox + (80 - (int)strlen(text)) / 2, text);
     attrset(COLOR_PAIR(C_CYAN));
-    mvprintw(oy + 1, ox, "LOOP %d/%d     TIME %04.1fs     REWIND %d",
-             g->round + 1, m->max, (m->limit - g->tick) / 10.0, rewinds);
+    snprintf(text, sizeof text, "REWIND %d     LOOP %d/%d", rewinds, g->round + 1, m->max);
+    right(oy, ox, text);
     mvhline(oy + 2, ox, ACS_HLINE, 80);
 }
 
@@ -138,7 +152,7 @@ void draw_field(const Game *g, const char *hint, int rewinds)
              "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
              glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"));
     attrset(COLOR_PAIR(C_WHITE));
-    const char *keys = "MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC";
+    const char *keys = "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES";
     mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
     attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
     mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);

@@ -59,6 +59,19 @@ static int screen_has(const char *s)
     return 0;
 }
 
+/* 문자열이 있는 줄과 시작 열. 없으면 -1 */
+static int find(const char *s, int *col)
+{
+    for (int y = 0; y < 24; y++) {
+        char *p = strstr(rows[y], s);
+        if (p) {
+            *col = (int)(p - rows[y]);
+            return y;
+        }
+    }
+    return -1;
+}
+
 static int pair_at(Pos p, const Map *m)
 {
     int y0 = 3 + (18 - m->h) / 2, x0 = 20 + (60 - m->w) / 2;
@@ -92,15 +105,18 @@ int main(void)
     draw_field(&g, "LIVE", 1);
     capture();
 
-    assert(screen_has("STAGE 09"));
-    assert(screen_has("LOOP 3/3"));
-    assert(screen_has("TIME 14.9s"));
-    assert(screen_has("REWIND 1"));
+    /* 상단: 왼쪽 스테이지 번호, 가운데 남은 시간(초:1/100초), 오른쪽 회차와 되돌리기 */
+    int col;
+    assert(find("STAGE 9", &col) == 0 && col == 0);
+    assert(!screen_has("ECHO LOOP") && !screen_has("Fixture") && !screen_has("TIME"));
+    assert(find("14:90", &col) == 0 && col == (80 - 5) / 2);
+    /* 되돌리기와 회차는 첫 줄 오른쪽에 함께 */
+    assert(find("REWIND 1     LOOP 3/3", &col) == 0 && col == 80 - 21);
     assert(screen_has(" a  ON   > A"));     /* Echo가 밟은 발판 */
     assert(screen_has(" b  OFF  > A"));
     assert(screen_has(" A  CLOSED"));       /* 발판 b가 비어 있어 문은 닫힘 */
     assert(screen_has("PLAYER"));
-    assert(screen_has("MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC"));
+    assert(screen_has("[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES"));
 
     /* Echo 1·2와 플레이어 색이 모두 다름 */
     int c0 = pair_at(g.actor[0], &m), c1 = pair_at(g.actor[1], &m), cp = pair_at(g.actor[2], &m);
