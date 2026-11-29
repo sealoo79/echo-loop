@@ -20,7 +20,7 @@ static void no_solo(const Map *m)
         Pos p = queue[head].p;
         int mask = queue[head].mask, tick = queue[head++].tick;
         if (tick >= m->limit) continue;
-        const char *keys = ".wasdqezck";
+        const char *keys = ".wasdk";
         for (int k = 0; keys[k]; k++) {
             Game g = {.m = m};
             reset_loop(&g, 0); g.actor[0] = p; g.tick = tick;

@@ -215,11 +215,45 @@ static void test_clear_and_quit(void)
     app_input('\n');
     assert(app.screen == READY && app.save.stage == 2);
 
+    /* 대기·플레이 중 Esc는 스테이지 선택으로, 시작 메뉴에서 Esc는 종료 확인 */
+    app_input(27);
+    assert(app.screen == LOAD && app.back == HOME);
+    app_input(27);
+    assert(app.screen == HOME);
     app_input(27);
     assert(app.screen == QUIT);
     app_input('N');
-    assert(app.screen == READY);
+    assert(app.screen == HOME && !app.closed);
+}
+
+/* 플레이 도중 Esc로 나갔다가 같은 스테이지를 고르면 저장된 회차부터 이어 한다. */
+static void test_escape_and_resume(void)
+{
+    app_input('2');
+    assert(app.screen == READY && app.g.m->id == 2 && app.g.round == 0);
+    app_input('\n');
+    while (app.g.round == 0)
+        idle_tick();
+    for (int i = 0; i < 5; i++)
+        hold_tick('d');
+    assert(app.screen == PLAY && app.g.round == 1 && app.g.tick == 5);
+
     app_input(27);
+    assert(app.screen == LOAD && app.back == HOME && app.save.done == 1);
+    idle_tick();
+    assert(app.screen == LOAD);
+
+    app_input('2');
+    assert(app.screen == READY && app.g.m->id == 2);
+    assert(app.g.round == 1 && app.g.tick == 0 && app.g.track[0].n == app.g.m->limit);
+
+    /* 회차 선택 화면에서도 Esc는 스테이지 선택으로 간다. */
+    app.screen = FAIL;
+    app_input(27);
+    assert(app.screen == LOAD);
+    app_input(27);
+    app_input(27);
+    assert(app.screen == QUIT);
     app_input('y');
     assert(app.closed);
 }
@@ -230,7 +264,7 @@ static void test_continue(void)
     assert(app_boot());
     assert(app.screen == HOME && app.exists && !app.closed);
     app_input('2');
-    assert(app.screen == READY && app.g.m->id == 2 && app.g.round == 0);
+    assert(app.screen == READY && app.g.m->id == 2 && app.g.round == 1);
 }
 
 static void remove_saves(void)
@@ -265,6 +299,7 @@ int main(void)
     test_rewind();
     test_pause();
     test_clear_and_quit();
+    test_escape_and_resume();
     test_continue();
     test_manual_end();
     session_stop_echoes();
@@ -272,6 +307,6 @@ int main(void)
     remove_saves();
     assert(unlink("maps") == 0);
     assert(fchdir(cwd) == 0 && close(cwd) == 0 && rmdir(tmp) == 0);
-    puts("PASS: keys, boot, held movement, rewind, pause, clear, quit and continue");
+    puts("PASS: keys, boot, held movement, rewind, pause, clear, quit, escape to stages and continue");
     return 0;
 }

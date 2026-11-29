@@ -22,7 +22,7 @@ void reset_loop(Game *g, int r)
 
 int is_action(int c)
 {
-    return c && strchr(".wasdqezck", c) != NULL;
+    return c && strchr(".wasdk", c) != NULL;
 }
 
 /* 맵 밖, 벽, 닫힌 문이면 막힘 */
@@ -36,20 +36,18 @@ static int blocked(const Game *g, int x, int y)
 
 static void move_actor(Game *g, int i, char c)
 {
-    static const char keys[] = "wasdqezc";
-    static const int dx[] = {0, -1, 0, 1, -1, 1, -1, 1};
-    static const int dy[] = {-1, 0, 1, 0, -1, -1, 1, 1};
+    static const char keys[] = "wasd";
+    static const int dx[] = {0, -1, 0, 1};
+    static const int dy[] = {-1, 0, 1, 0};
     if (!c)
         return;
     const char *k = strchr(keys, c);
     if (!k)
         return;
-    int x = g->actor[i].x, y = g->actor[i].y;
-    int a = dx[k - keys], b = dy[k - keys];
-    /* 대각선은 가로·세로 이웃 중 하나라도 막혀 있으면 이동하지 않음 */
-    if (blocked(g, x + a, y + b) || (a && b && (blocked(g, x + a, y) || blocked(g, x, y + b))))
+    int x = g->actor[i].x + dx[k - keys], y = g->actor[i].y + dy[k - keys];
+    if (blocked(g, x, y))
         return;
-    g->actor[i] = (Pos){x + a, y + b};
+    g->actor[i] = (Pos){x, y};
 }
 
 void step(Game *g, Action player, const Action echo[])

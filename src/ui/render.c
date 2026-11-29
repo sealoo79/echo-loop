@@ -112,6 +112,12 @@ static void draw_tile(const Game *g, int x, int y, int sy, int sx)
     mvaddstr(sy, sx, sym);
 }
 
+/* 80칸 영역에서 width칸짜리 문구가 가운데에 오는 열 */
+static int middle(int ox, size_t width)
+{
+    return width < 80 ? ox + (80 - (int)width) / 2 : ox;
+}
+
 void draw_field(const Game *g, const char *hint, int rewinds)
 {
     int oy = (LINES - 24) / 2, ox = (COLS - 80) / 2;
@@ -128,11 +134,13 @@ void draw_field(const Game *g, const char *hint, int rewinds)
 
     attrset(COLOR_PAIR(C_CYAN));
     mvhline(oy + 20, ox, ACS_HLINE, 80);
-    mvprintw(oy + 21, ox, "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
+    mvprintw(oy + 21, middle(ox, strlen("@ PLAYER   ::   e ECHO   ::   G EXIT")),
+             "%s PLAYER   ::   %s ECHO   ::   %s EXIT",
              glyph(L'☻', "☻", "@"), glyph(L'⬦', "⬦", "e"), glyph(L'⚑', "⚑", "G"));
     attrset(COLOR_PAIR(C_WHITE));
-    mvaddstr(oy + 22, ox, "MOVE WASD/QEZC   START ENTER   REWIND P   END LOOP O   QUIT ESC");
+    const char *keys = "MOVE WASD   START ENTER   REWIND P   END LOOP O   STAGES ESC";
+    mvaddstr(oy + 22, middle(ox, strlen(keys)), keys);
     attrset(COLOR_PAIR(C_YELLOW) | A_BOLD);
-    mvaddnstr(oy + 23, ox, hint, 79);
+    mvaddnstr(oy + 23, middle(ox, strlen(hint)), hint, 79);
     attrset(A_NORMAL);
 }
