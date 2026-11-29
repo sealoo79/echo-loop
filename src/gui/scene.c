@@ -482,13 +482,8 @@ static void splash(void)
     rect(0,0,SCENE_W,SCENE_H,0x030319);
     /* 원본의 글자는 유지하고, 위쪽 미로는 움직이는 도형으로 대체한다. */
     gfx_logo(200,36,880,496,1);
-    if (elapsed < APP_SPLASH_MS) {
-        rect(200,36,880,355,0x030319);
-        moving_logo(elapsed);
-        /* 마지막 300ms에 선택한 원본 로고로 부드럽게 정착한다. */
-        if (elapsed > APP_SPLASH_MS-300)
-            gfx_logo(200,36,880,496,(elapsed-(APP_SPLASH_MS-300))/300.0);
-    }
+    rect(200,36,880,355,0x030319);
+    moving_logo(elapsed < APP_SPLASH_MS ? elapsed : APP_SPLASH_MS);
     /* 칸마다 차는 게이지와 그 위를 이동하는 작은 플레이어 블록 */
     for (int i = 0; i < 20; i++)
         rect(440+i*20,572,16,12,i < percent/5 ? MINT : LINE);
