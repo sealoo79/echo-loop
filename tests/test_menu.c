@@ -69,6 +69,21 @@ static void check_home(int h, int w)
         assert(title < (h - 24) / 2 + 3 && last - first >= 8);
 }
 
+/* 새 게임 확인: 제목과 테두리는 두고, 메뉴 자리에 흰 글씨의 질문만 */
+static void check_replace(int h, int w)
+{
+    paint(HOME, h, w);
+    int middle = (find("[1]  NEW GAME", NULL) + find("[4]  REPLAY", NULL)) / 2;
+    paint(NEWCHECK, h, w);
+    const char *ask = "REPLACE SAVED GAME? (Y/N)";
+    int col, title = find("E C H O   L O O P", NULL), row = find(ask, &col);
+    assert(title >= 0 && row > title && col == (w - (int)strlen(ask)) / 2);
+    assert(abs(row - middle) <= 1);
+    assert(PAIR_NUMBER(mvinch(row, col) & A_COLOR) == 2);
+    assert(corner(0, 0) && corner(0, w - 1) && corner(h - 1, 0) && corner(h - 1, w - 1));
+    assert(find("NEW GAME", NULL) < 0 && find("CONTINUE", NULL) < 0 && find("LOAD", NULL) < 0);
+}
+
 int main(void)
 {
     setenv("TERM", "xterm-256color", 1);
@@ -132,9 +147,12 @@ int main(void)
     paint(QUIT, 40, 120);
     assert(find("QUIT? (Y/N)", NULL) >= 0 && !corner(0, 0));
 
+    check_replace(24, 80);
+    check_replace(40, 120);
+
     /* 메뉴가 아닌 화면은 지금처럼 가운데 80x24 영역만 쓴다. */
-    paint(NEWCHECK, 40, 120);
-    const char *ask = "REPLACE SAVED GAME? (Y/N)";
+    paint(BAD, 40, 120);
+    const char *ask = "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)";
     assert(find(ask, &col) == (40 - 24) / 2 + 10 && col == (120 - (int)strlen(ask)) / 2);
     assert(!corner(0, 0));
 

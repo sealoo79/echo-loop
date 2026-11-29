@@ -199,10 +199,10 @@ static void board(const Game *g)
     }
 }
 
-/* 조작 안내는 게임 화면에서만 보여 준다. 다른 창에서는 키의 뜻이 다르다. */
+/* 조작 안내는 직접 조작하는 게임 화면에서만 보여 준다. 다른 창에서는 키의 뜻이 다르다. */
 static int in_game(void)
 {
-    return app.screen == PLAY || app.screen == REPLAY || app.screen == READY ||
+    return app.screen == PLAY || app.screen == READY ||
            app.screen == REWIND || app.screen == FAIL;
 }
 
@@ -265,7 +265,9 @@ static void hud(const Game *g)
         rect(40,98,1200,2,LINE);
         if (m->limit > 0) rect(40,98,1200.0*left/m->limit,2,MINT);
     }
-    rect(40,660,1200,1,LINE);
+    /* 리플레이 재생과 완료 화면에는 하단의 조작 안내와 그 위의 선이 없다. */
+    if (app.screen != REPLAY && !app_replay_done())
+        rect(40,660,1200,1,LINE);
     elements(g);
     if (in_game()) {
         /* 되돌리기 화면의 Esc는 취소, 그 밖의 게임 화면에서는 스테이지 선택 */
@@ -369,7 +371,7 @@ static void menu(void)
         choice();
         return;
     }
-    /* HOME, LOAD는 full_menu()가 그린다. */
+    /* HOME, NEWCHECK, LOAD는 full_menu()가 그린다. */
     const char *line[LEVELS+3];     /* 빈 문자열은 한 줄 띄움 */
     const char *right[LEVELS+3] = {0};
     int level[LEVELS+3] = {0};
@@ -403,9 +405,6 @@ static void menu(void)
     case QUIT:
         line[n++] = "QUIT? (Y/N)";
         break;
-    case NEWCHECK:
-        line[n++] = "REPLACE SAVED GAME? (Y/N)";
-        break;
     case BAD:
         line[n++] = "SAVE FILE CORRUPTED - START NEW GAME? (Y/N)";
         break;
@@ -430,7 +429,7 @@ static void stage_row(int i, double y, int replay)
     gfx_text(780,y,22,color,times,0);
 }
 
-/* 시작 메뉴, 스테이지 선택, 리플레이 목록은 맵 없이 창 전체를 쓴다. */
+/* 시작 메뉴, 새 게임 확인, 스테이지 선택, 리플레이 목록은 맵 없이 창 전체를 쓴다. */
 static void full_menu(void)
 {
     const char *item[4];
@@ -448,6 +447,8 @@ static void full_menu(void)
     if (stages) {
         for (int i = 0; i < LEVELS; i++)
             stage_row(i,430 - 56*(LEVELS-1)/2 + i*56,replay);
+    } else if (app.screen == NEWCHECK) {
+        full_line(430,30,INK,"REPLACE SAVED GAME? (Y/N)",0);    /* 목록 자리에 질문 */
     } else {
         item[n++] = "[1]  NEW GAME";
         if (app.exists) {
@@ -548,7 +549,8 @@ void scene_paint(void)
         splash();
         return;
     }
-    if (app.screen == HOME || app.screen == LOAD || app_quit_on_home()) {
+    if (app.screen == HOME || app.screen == NEWCHECK || app.screen == LOAD ||
+        app_quit_on_home()) {
         full_menu();
         if (!app.storage_ok)
             full_line(746,13,0xff9e86,"SAVE WRITE FAILED - PLAYING WITHOUT AUTOSAVE",0);
