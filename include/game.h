@@ -7,6 +7,7 @@
 #define ROUNDS 5    /* 최대 회차 상한 */
 #define TICKS 250   /* 회차 길이 상한(틱) */
 #define PLATES 6    /* 발판·문 최대 개수 */
+#define BOXES 4     /* 상자 최대 개수 */
 
 typedef struct {
     int x, y;
@@ -23,6 +24,9 @@ typedef struct {
     int required[PLATES];   /* 발판별 필요 틱 */
     int gate[PLATES];       /* 발판별 연결된 문 번호 */
     Pos start, goal, plate[PLATES];
+    Pos round_start[ROUNDS];    /* 회차별 시작 위치. (0,0)이면 start를 쓴다 */
+    int nb;                 /* 상자 수 */
+    Pos box[BOXES];         /* 상자의 처음 위치 */
     uint32_t hash;          /* 맵 파일 FNV-1a 해시 */
 } Map;
 
@@ -38,6 +42,8 @@ typedef struct {
     Pos actor[ROUNDS];      /* actor[round] = 지금의 플레이어, 그 앞은 Echo */
     int charge[PLATES];
     int open[PLATES];
+    Pos box[BOXES];
+    int held[BOXES];        /* 상자를 든 사람 번호 + 1. 0이면 바닥에 놓여 있음 */
     Track track[ROUNDS];
 } Game;
 

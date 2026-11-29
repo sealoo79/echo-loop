@@ -140,6 +140,19 @@ static int parse(Reader *r, Map *m)
                 if (starts++) return error_at(r, r->line, "시작 위치 @가 중복됨");
                 m->start = pos;
                 tile = '.';
+            } else if (tile >= '2' && tile <= '0' + ROUNDS) {
+                int k = tile - '1';
+                if (k >= m->max)
+                    return error_at(r, r->line, "%c회차 시작 위치가 최대 회차보다 큼", tile);
+                /* 테두리는 벽이라 x가 0인 시작 위치는 없다. */
+                if (m->round_start[k].x)
+                    return error_at(r, r->line, "%c회차 시작 위치가 중복됨", tile);
+                m->round_start[k] = pos;
+                tile = '.';
+            } else if (tile == '*') {
+                if (m->nb == BOXES) return error_at(r, r->line, "상자 *는 최대 %d개", BOXES);
+                m->box[m->nb++] = pos;
+                tile = '.';
             } else if (tile == '!') {
                 if (goals++) return error_at(r, r->line, "출구 !가 중복됨");
                 m->goal = pos;

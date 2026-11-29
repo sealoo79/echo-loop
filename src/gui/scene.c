@@ -10,6 +10,7 @@
 #define MUTED 0x92aaba
 #define MINT 0x76f5d6
 #define LINE 0x263d50
+#define BOX 0xb98a4e
 
 typedef struct { double x, y; } Point;
 typedef struct { double scale, x, y; } View;
@@ -101,11 +102,19 @@ static void tile(const Game *g, const View *v, int x, int y)
         quad((Point){p.x+0.05*s,p.y-s},(Point){p.x+0.55*s,p.y-0.94*s},
              (Point){p.x+0.40*s,p.y-0.72*s},(Point){p.x+0.05*s,p.y-0.76*s},MINT);
     }
+    /* 바닥에 놓인 상자 */
+    for (int b = 0; b < m->nb && b < BOXES; b++)
+        if (!g->held[b] && g->box[b].x == x && g->box[b].y == y)
+            block(v,x+0.20,y+0.20,0.60,0.60,0,0.50,BOX);
     /* 지금의 플레이어, 그다음 최근 Echo 순으로 한 명만 보인다. */
     int top = -1;
     for (int i = 0; i <= g->round && i < ROUNDS; i++)
         if (g->actor[i].x == x && g->actor[i].y == y) top = i;
     if (top >= 0) actor(v,x,y,top == g->round ? 0xf1f5f6 : echo_color[top]);
+    /* 든 상자는 든 사람 머리 위에 */
+    for (int b = 0; b < m->nb && b < BOXES; b++)
+        if (g->held[b] && g->box[b].x == x && g->box[b].y == y)
+            block(v,x+0.27,y+0.27,0.46,0.46,0.88,1.22,BOX);
 }
 
 static int depth_order(const void *a, const void *b)
@@ -201,13 +210,19 @@ static void hud(const Game *g)
     gfx_text(920,607,15,MINT,"EXIT FLAG",0);
     rect(900,568,10,10,INK);
     rect(900,596,10,10,MINT);
+    if (g && g->m->nb) {
+        gfx_text(920,635,15,BOX,"BOX",0);
+        rect(900,624,10,10,BOX);
+    }
     /* 이 스테이지에 나올 수 있는 Echo만 (최대 회차 - 1) */
     for (int i = 0; g && i < g->m->max-1 && i < ROUNDS-1; i++) {
         snprintf(text,sizeof text,"ECHO %d",i+1);
         gfx_text(1080,573+i*22,13,echo_color[i],text,0);
     }
     if (in_game())
-        full_line(687,17,INK,"[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES",0);
+        full_line(687,17,INK,g && g->m->nb
+                  ? "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES   [K] BOX"
+                  : "[WASD] MOVE   [ENTER] START   [P] REWIND   [O] END LOOP   [ESC] STAGES",0);
 }
 
 /* 안내창은 화면 가운데에 있다. 제목과 문구 묶음을 창의 가로세로 가운데에 둔다. */

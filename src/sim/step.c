@@ -12,8 +12,15 @@ void reset_loop(Game *g, int r)
     g->round = r;
     g->tick = 0;
     g->won = 0;
-    for (int i = 0; i <= r; i++)
-        g->actor[i] = g->m->start;
+    /* Echo는 자기가 녹화된 회차의 시작 위치에서 다시 출발한다. */
+    for (int i = 0; i <= r; i++) {
+        Pos own = g->m->round_start[i];
+        g->actor[i] = own.x ? own : g->m->start;
+    }
+    for (int b = 0; b < BOXES; b++) {
+        g->box[b] = b < g->m->nb ? g->m->box[b] : (Pos){0, 0};
+        g->held[b] = 0;
+    }
     memset(g->charge, 0, sizeof g->charge);
     memset(g->open, 0, sizeof g->open);
     for (int i = r; i < ROUNDS; i++)
@@ -34,6 +41,33 @@ static int blocked(const Game *g, int x, int y)
     return c == '#' || (c >= 'A' && c < 'A' + PLATES && !g->open[c - 'A']);
 }
 
+/* 놓여 있는 상자 중 p에 있는 것, 없으면 -1 */
+static int box_at(const Game *g, Pos p)
+{
+    for (int b = 0; b < g->m->nb; b++)
+        if (!g->held[b] && same(g->box[b], p))
+            return b;
+    return -1;
+}
+
+/* K: 들고 있으면 지금 칸에 내려놓고(다른 상자가 없을 때), 아니면 지금 칸의 상자를 든다. */
+static void use_box(Game *g, int i)
+{
+    Pos p = g->actor[i];
+    for (int b = 0; b < g->m->nb; b++) {
+        if (g->held[b] == i + 1) {
+            if (box_at(g, p) < 0) {
+                g->held[b] = 0;
+                g->box[b] = p;
+            }
+            return;
+        }
+    }
+    int b = box_at(g, p);
+    if (b >= 0)
+        g->held[b] = i + 1;
+}
+
 static void move_actor(Game *g, int i, char c)
 {
     static const char keys[] = "wasd";
@@ -41,6 +75,10 @@ static void move_actor(Game *g, int i, char c)
     static const int dy[] = {-1, 0, 1, 0};
     if (!c)
         return;
+    if (c == 'k') {
+        use_box(g, i);
+        return;
+    }
     const char *k = strchr(keys, c);
     if (!k)
         return;
@@ -48,6 +86,9 @@ static void move_actor(Game *g, int i, char c)
     if (blocked(g, x, y))
         return;
     g->actor[i] = (Pos){x, y};
+    for (int b = 0; b < g->m->nb; b++)
+        if (g->held[b] == i + 1)
+            g->box[b] = g->actor[i];
 }
 
 void step(Game *g, Action player, const Action echo[])
@@ -67,6 +108,7 @@ void step(Game *g, Action player, const Action echo[])
         int on = 0;
         for (int i = 0; i <= r; i++)
             on |= same(g->actor[i], g->m->plate[j]);
+        on |= box_at(g, g->m->plate[j]) >= 0;
         if (!on)
             g->charge[j] = 0;
         else if (g->charge[j] < g->m->required[j])
@@ -78,6 +120,11 @@ void step(Game *g, Action player, const Action echo[])
     for (int i = 0; i <= r; i++) {
         Pos p = g->actor[i];
         char tile = g->m->tile[p.y][p.x];
+        if (tile >= 'A' && tile < 'A' + PLATES)
+            occupied[tile - 'A'] = 1;
+    }
+    for (int b = 0; b < g->m->nb; b++) {
+        char tile = g->m->tile[g->box[b].y][g->box[b].x];
         if (tile >= 'A' && tile < 'A' + PLATES)
             occupied[tile - 'A'] = 1;
     }

@@ -213,7 +213,7 @@ void app_terminal_key(int c)
         int n = c - EVENT_BASE, key = common_key(n / 3), event = n % 3 + 1;
         if (event == 3)
             app_key_up(key);
-        else if (event == 1 || (app.screen == PLAY && is_action(key)))
+        else if (event == 1 || (app.screen == PLAY && is_action(key) && key != 'k'))
             app_key_down(key);
         return;
     }
