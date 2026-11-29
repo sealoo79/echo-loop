@@ -420,10 +420,10 @@ static void menu(void)
 /* 스테이지 한 줄: 번호, 난이도 별, 상태, 되돌리기 횟수를 정해진 열에 쓴다. */
 static void stage_row(int i, double y, int replay)
 {
-    const char *status = i < app.save.finished ? "CLEAR" :
+    int playing = !replay && app_playing(i+1);
+    const char *status = playing ? "PLAYING" : i < app.save.finished ? "CLEAR" :
         i == app.save.finished && !replay ? "READY" : "LOCKED";
-    if (!replay && app_playing(i+1)) status = "PLAYING";
-    unsigned color = strcmp(status,"PLAYING") ? INK : MINT;
+    unsigned color = playing ? MINT : INK;
     char num[16], times[32];
     snprintf(num,sizeof num,"[%d]",i+1);
     snprintf(times,sizeof times,"REWINDS %d",app.save.rewinds[i]);
