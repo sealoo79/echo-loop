@@ -238,6 +238,10 @@ static void test_clear_and_quit(void)
     assert(app.screen == CLEAR && app.g.won && app.g.tick == 34);
     assert(app.save.finished == 1 && app.save.rewinds[0] == 1);
 
+    /* 클리어 창에서는 Esc가 종료 확인을 열지 않는다. */
+    app_input(27);
+    assert(app.screen == CLEAR && !app.closed);
+
     app_input('\n');
     assert(app.screen == READY && app.save.stage == 2);
 
@@ -317,6 +321,8 @@ static void test_ending(void)
     app.screen = ENDING;
     app_input('x');
     assert(app.screen == ENDING);
+    app_input(27);      /* 마지막 축하 창도 Esc를 받지 않는다. */
+    assert(app.screen == ENDING && !app.closed);
     app_input('\n');
     assert(app.screen == LOAD && app.back == HOME && !app.closed);
     /* 다 깬 마지막 스테이지는 진행 중이 아니므로 다시 하기 선택창이 열린다. */
