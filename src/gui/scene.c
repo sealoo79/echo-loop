@@ -328,7 +328,7 @@ static void announce(const char *title, double size)
 /* 클리어한 스테이지를 다시 고른 창: 큰 스테이지 번호, 왼쪽을 맞춘 선택지, 아래에 뒤로 */
 static void choice(void)
 {
-    static const char *const item[] = {"[1] CONTINUE", "[2] REPLAY"};
+    static const char *const item[] = {"[1] RESTART", "[2] REPLAY"};
     frame();
     char title[24];
     snprintf(title,sizeof title,"STAGE %d",app.pick);

@@ -481,20 +481,20 @@ int main(void)
         }
         /* 클리어한 스테이지를 다시 고르면 왼쪽을 맞춘 선택지와 뒤로 */
         if (screen == CHOICE) {
-            assert(!has("ECHO LOOP") && !has("PLAY FROM LOOP"));
+            assert(!has("ECHO LOOP") && !has("PLAY FROM LOOP") && !has("[1] CONTINUE"));
             /* 고른 스테이지 번호를 크게, 그 아래에 선택지와 뒤로 */
             assert(size_of("STAGE 1") >= 56 && centered("STAGE 1"));
-            assert(top_of("STAGE 1") < top_of("[1] CONTINUE"));
-            assert(top_of("[1] CONTINUE") < top_of("[2] REPLAY"));
+            assert(top_of("STAGE 1") < top_of("[1] RESTART"));
+            assert(top_of("[1] RESTART") < top_of("[2] REPLAY"));
             assert(top_of("[2] REPLAY") < top_of("[ESC] BACK"));
             /* 뒤 화면도 하던 스테이지(4)가 아니라 고른 스테이지(1)의 처음 모습 */
             assert(copies("STAGE 1") == 2 && !has("STAGE 4"));
             assert(has("LOOP 1/2") && has("15:00") && has("REWIND 0"));
             assert(has("ECHO 1") && !has("ECHO 2") && !has("BOX"));
             assert(!has("NEXT") && count(0xffd166) == 0);
-            assert(color_of("[1] CONTINUE") && color_of("[2] REPLAY") && centered("[ESC] BACK"));
-            assert(fabs(left_of("[1] CONTINUE") - left_of("[2] REPLAY")) < 0.5);
-            assert(fabs(left_of("[1] CONTINUE") + gfx_text_width(size_of("[1] CONTINUE"), "[1] CONTINUE")/2
+            assert(color_of("[1] RESTART") && color_of("[2] REPLAY") && centered("[ESC] BACK"));
+            assert(fabs(left_of("[1] RESTART") - left_of("[2] REPLAY")) < 0.5);
+            assert(fabs(left_of("[1] RESTART") + gfx_text_width(size_of("[1] RESTART"), "[1] RESTART")/2
                         - SCENE_W/2.0) < 1);
             assert(middled());
         }

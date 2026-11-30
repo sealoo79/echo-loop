@@ -274,7 +274,8 @@ int main(void)
     app_paint();
     capture();
     assert(find("S T A G E   1", &dc) == 7 && dc == (80 - 13) / 2);
-    assert(find("[1] CONTINUE", &dc) == 10 && dc == (80 - 12) / 2);
+    assert(find("[1] RESTART", &dc) == 10 && dc == (80 - 11) / 2);
+    assert(!screen_has("CONTINUE"));
     assert(find("[2] REPLAY", &dr) == 12 && dr == dc);      /* 왼쪽 정렬 */
     assert(find("[ESC] BACK", &dc) == 15 && dc == (80 - 10) / 2);
     assert(!screen_has("E C H O") && !screen_has("PLAY FROM LOOP"));
