@@ -140,6 +140,9 @@ static void on_escape(void)
         app.back = HOME;
         app.screen = LOAD;
         break;
+    case CLEAR:
+    case ENDING:
+        break;      /* 클리어 창과 마지막 축하 창은 Enter로만 넘어간다. */
     default:
         /* 리플레이 완료 화면은 Enter로만 넘어간다. */
         if (app_replay_done())
