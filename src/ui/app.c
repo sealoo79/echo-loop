@@ -127,8 +127,8 @@ static void paint_menu(void)
         snprintf(buf, sizeof buf, "S T A G E   %d", app.pick);
         line(7, buf);
         attrset(COLOR_PAIR(2));
-        int x = (COLS - 12) / 2, y = (LINES - 24) / 2 + 10;
-        mvaddstr(y, x, "[1] CONTINUE");
+        int x = (COLS - 11) / 2, y = (LINES - 24) / 2 + 10;
+        mvaddstr(y, x, "[1] RESTART");
         mvaddstr(y + 2, x, "[2] REPLAY");
         line(15, "[ESC] BACK");
         break;
